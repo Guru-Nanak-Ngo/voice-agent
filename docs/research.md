@@ -93,6 +93,7 @@ See [architecture.md](architecture.md) for the integration design.
   - While Vinita speaks, it takes 3 words to interrupt her (`MinWordsUserTurnStartStrategy`).
 
   Verified: the quiet Kiswahili caller came out word-perfect, then `register_patient(1990-04-12)`. An English caller saying "Yeah." mid-greeting no longer cut her greeting short, then `verify_identity` with the correct name. The prompt also now forbids guessed function arguments: she had called `choose_intent(book)` before the caller said anything.
+- **First full live booking by phone (2026-11-29):** register → intent → doctor → slots → hold → read-back → confirm, all on the caller's spoken answers, with replies 1–3 s after the caller stopped. Two bugs it found, now fixed: (1) right after booking she *silently* called `anything_else(no)` and `end_call`, so the caller never heard the confirmation; (2) `choose_intent` called with no arguments crashed. Functions that record the **caller's answer** are now refused in code (`needs_caller_answer`) unless the caller has spoken since that step began. A missing intent makes her ask instead of crashing.
 - **Swahili clock:** Kiswahili times run 6 hours behind (10:30 = *saa nne na nusu asubuhi*). `flows/timefmt.py` converts them in code, and function results carry `say.sw`. Live check: given 10:30 / 11:00 / 11:45 slots, Vinita (flash-lite) offered *saa nne na nusu asubuhi, saa tano asubuhi, au saa sita kasorobo mchana*.
 - To check: Kiswahili/Sheng accuracy on real calls, and end-to-end latency with v4_turbo.
 

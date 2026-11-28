@@ -12,7 +12,12 @@ from conftest import FakeFlowManager, RecordingEvents, make_session
 
 
 def _ctx(purpose="booking", events=None, **kw):
-    return CallContext(session=make_session(purpose, **kw), backend=MockBackend(), events=events or RecordingEvents())
+    return CallContext(
+        caller_turns=99,  # these tests drive handlers as if the caller answered each step
+        session=make_session(purpose, **kw),
+        backend=MockBackend(),
+        events=events or RecordingEvents(),
+    )
 
 
 async def test_booking_happy_path_books_through_backend():
@@ -145,3 +150,25 @@ def test_prompt_is_localised_for_kenya():
     prompt = role_message(_ctx(language="sw"), "")
     assert "Speak Kiswahili" in prompt and "East Africa Time" in prompt and "Nairobi, Kenya" in prompt
     assert "Hindi" not in prompt and "India" not in prompt
+
+
+async def test_answer_functions_wait_for_the_caller():
+    """Vinita must not answer her own question (live call: anything_else(no) + end_call before speaking)."""
+    ctx = _ctx()
+    ctx.caller_turns = ctx.node_entry_turns = 3  # step just began, caller hasn't spoken since
+    fm = FakeFlowManager(ctx)
+    for handler, args in (
+        (booking._anything_else, {"yes": False}),
+        (booking._intent, {"intent": "book"}),
+        (survey._consent, {"agree": True}),
+    ):
+        result, node = await handler(args, fm)
+        assert node is None and "has not answered" in result["error"]
+    ctx.caller_turns += 1  # the caller replied
+    result, node = await booking._anything_else({"yes": False}, fm)
+    assert node["name"] == "end"
+
+
+async def test_choose_intent_without_an_intent_asks_instead_of_crashing():
+    result, node = await booking._intent({}, FakeFlowManager(_ctx()))
+    assert node is None and "book, reschedule or cancel" in result["error"]

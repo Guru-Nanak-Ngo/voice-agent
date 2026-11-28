@@ -91,6 +91,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
 
     @flow_manager.event_handler("on_node_entered")
     async def _node_entered(_fm, entered):
+        ctx.node_entry_turns = ctx.caller_turns  # answers must come after this step's question
         if ctx.console:
             ctx.console.publish(
                 session.id, "flow.node", node=entered.node, previous=entered.previous_node, function=entered.function

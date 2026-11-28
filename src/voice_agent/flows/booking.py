@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from pipecat.flows import FlowArgs, FlowManager, NodeConfig
 
 from voice_agent.backend.client import BackendError, SlotUnavailable
-from voice_agent.flows.common import ctx_of, end_node, fn, request_transfer, role_message, task
+from voice_agent.flows.common import ctx_of, end_node, fn, needs_caller_answer, request_transfer, role_message, task
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.timefmt import spoken
 from voice_agent.sessions.models import Outcome
@@ -54,6 +54,7 @@ def _verify_node(prefix: str = "") -> NodeConfig:
     }
 
 
+@needs_caller_answer
 async def _verify(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     try:
@@ -94,6 +95,7 @@ def _register_node(prefix: str = "") -> NodeConfig:
     }
 
 
+@needs_caller_answer
 async def _register(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     try:
@@ -127,9 +129,13 @@ def _intent_node() -> NodeConfig:
     }
 
 
+@needs_caller_answer
 async def _intent(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
-    ctx.intent = args["intent"]
+    intent = args.get("intent")
+    if intent not in ("book", "reschedule", "cancel"):
+        return {"error": "Ask the caller whether they want to book, reschedule or cancel."}, None
+    ctx.intent = intent
     if ctx.intent == "book":
         return {"ok": True}, _doctor_node()
     assert ctx.patient
@@ -155,6 +161,7 @@ async def _intent(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _pick(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     ctx.selected = next(a for a in ctx.upcoming if a.id == args["appointment_id"])
@@ -176,6 +183,7 @@ async def _pick(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _cancel(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     if not args.get("confirmed"):
@@ -308,6 +316,7 @@ async def _hold_slot(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _confirm(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     if not args.get("confirmed"):
@@ -352,6 +361,7 @@ def _anything_else_node(prefix: str) -> NodeConfig:
     }
 
 
+@needs_caller_answer
 async def _anything_else(args: FlowArgs, fm: FlowManager):
     if args.get("yes"):
         return {"ok": True}, _intent_node()

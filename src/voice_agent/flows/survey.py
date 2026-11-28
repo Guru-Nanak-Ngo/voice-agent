@@ -5,7 +5,7 @@ from pipecat.flows import FlowArgs, FlowManager, NodeConfig
 
 from voice_agent.backend.client import BackendError
 from voice_agent.backend.models import Appointment, FeedbackIn
-from voice_agent.flows.common import ctx_of, end_node, fn, role_message, task
+from voice_agent.flows.common import ctx_of, end_node, fn, needs_caller_answer, role_message, task
 from voice_agent.flows.context import CallContext, SurveyAnswers
 from voice_agent.flows.timefmt import spoken
 from voice_agent.sessions.models import Outcome
@@ -64,6 +64,7 @@ def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig
     }
 
 
+@needs_caller_answer
 async def _consent(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     if args.get("agree"):
@@ -95,6 +96,7 @@ def _overall_node() -> NodeConfig:
     }
 
 
+@needs_caller_answer
 async def _overall(args: FlowArgs, fm: FlowManager):
     ctx_of(fm).survey.overall_rating = int(args["rating"])
     return {"ok": True}, {
@@ -119,6 +121,7 @@ async def _overall(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _details(args: FlowArgs, fm: FlowManager):
     sv = ctx_of(fm).survey
     sv.doctor_rating = args.get("doctor_rating")
@@ -142,6 +145,7 @@ async def _details(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _comment(args: FlowArgs, fm: FlowManager):
     sv = ctx_of(fm).survey
     sv.comment, sv.is_complaint = args.get("comment"), bool(args.get("is_complaint"))
@@ -160,6 +164,7 @@ async def _comment(args: FlowArgs, fm: FlowManager):
     }
 
 
+@needs_caller_answer
 async def _health(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     ctx.survey.health_concern = not args.get("feeling_better", True)

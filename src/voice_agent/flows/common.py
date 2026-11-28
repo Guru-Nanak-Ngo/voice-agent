@@ -1,5 +1,6 @@
 """Nodes and functions shared by the booking and survey flows."""
 
+import functools
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
@@ -14,6 +15,30 @@ Handler = Callable[[FlowArgs, FlowManager], Awaitable[tuple[Any, NodeConfig | No
 
 LANGUAGE_NAMES = {"en": "English", "sw": "Kiswahili"}
 NAIROBI = ZoneInfo("Africa/Nairobi")
+
+
+NOT_ANSWERED = (
+    "The caller has not answered this step yet. Say what the step asks (for example, confirm what was just done), "
+    "ask your question, then wait for the caller's reply before calling this function. Never answer for them."
+)
+
+
+def needs_caller_answer(handler: Handler) -> Handler:
+    """Refuse a function that records the caller's answer unless the caller spoke since this step began.
+
+    The LLM (flash-lite) sometimes answered its own question, e.g. calling anything_else(no) + end_call right
+    after booking, so the caller never heard the confirmation (live call 2026-11-29). Prompt rules alone
+    didn't stop it; this check does.
+    """
+
+    @functools.wraps(handler)
+    async def guarded(args: FlowArgs, fm: FlowManager):
+        ctx = ctx_of(fm)
+        if ctx.caller_turns <= ctx.node_entry_turns:
+            return {"error": NOT_ANSWERED}, None
+        return await handler(args, fm)
+
+    return guarded
 
 
 def ctx_of(fm: FlowManager) -> CallContext:

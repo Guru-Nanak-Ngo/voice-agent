@@ -59,6 +59,7 @@ class EmergencyTriage(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, TranscriptionFrame) and frame.text.strip():
             self._ctx.session.transcript.append(TranscriptLine(role="patient", text=frame.text))
+            self._ctx.caller_turns += 1
             if self._triage and not self._ctx.emergency:
                 self.create_task(self.check([*self._recent_turns(), ("patient", frame.text)]), name="triage")
         await self.push_frame(frame, direction)

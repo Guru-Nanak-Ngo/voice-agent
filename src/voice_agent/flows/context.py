@@ -43,6 +43,8 @@ class CallContext:
     transfer_targets: dict[str, str] = field(default_factory=dict)  # target name -> SIP extension
     pending_transfer: str | None = None  # target to transfer to once Vinita has finished speaking
     console: Any = None  # ConsoleBus for the developer console, or None
+    caller_turns: int = 0  # final caller transcripts so far
+    node_entry_turns: int = 0  # caller_turns when the current flow step began
 
     @property
     def lang(self) -> str:
