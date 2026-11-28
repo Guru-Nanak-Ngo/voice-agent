@@ -106,3 +106,15 @@ async def test_routine_or_low_confidence_does_not_fire():
 async def test_recent_turns_include_agent_context():
     proc, _, _ = _processor(ROUTINE)
     assert proc._recent_turns() == [("agent", "Habari, mimi ni Vinita.")]
+
+
+async def test_recent_turns_skip_provider_specific_context_entries():
+    """Gemini puts LLMSpecificMessage thought signatures in the context; triage must not crash on them."""
+    from pipecat.processors.aggregators.llm_context import LLMSpecificMessage
+
+    proc, _, fired = _processor(CHEST_PAIN)
+    proc._context.add_message(
+        LLMSpecificMessage(llm="google", message={"type": "thought_signature", "signature": b"x"})
+    )
+    proc._context.add_message({"role": "user", "content": "kifua kinauma"})
+    assert proc._recent_turns() == [("agent", "Habari, mimi ni Vinita."), ("patient", "kifua kinauma")]

@@ -71,6 +71,8 @@ async def request_transfer(ctx: CallContext, reason: str, note: str, target: str
     ctx.events.notify(
         "transfer.requested", ctx.session, {"target": target, "reason": reason, "note": note, "extension": ext}
     )
+    if ctx.console:
+        ctx.console.publish(ctx.session.id, "transfer", target=target, reason=reason, note=note, extension=ext)
     if not ext:
         return False
     ctx.pending_transfer = target

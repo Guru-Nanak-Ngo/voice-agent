@@ -31,6 +31,22 @@ class NotRegistered(Exception):
     pass
 
 
+class BrowserCall:
+    """A console test call from a browser microphone: same shape as SipCall, no phone line behind it."""
+
+    def __init__(self, session_id: str):
+        self.call_id = f"browser-{session_id}"
+        self.ended = asyncio.Event()
+        self.answered = True
+
+    async def hangup(self) -> None:
+        self.ended.set()
+
+    async def refer(self, target_uri: str) -> bool:
+        logger.info(f"{self.call_id}: transfer to {target_uri} skipped (browser test call has no phone line)")
+        return False
+
+
 class CallManager:
     def __init__(
         self,
@@ -44,11 +60,13 @@ class CallManager:
         answer=answer_offer,
         transport_factory=build_transport,
         ua: SipUserAgent | None = None,
+        console=None,
     ):
         self.settings, self.store, self.events = settings, store, events
         self._backend_for, self._finish, self._run = backend_for, finish, call_runner
         self._answer, self._transport_factory = answer, transport_factory
         self.ua = ua
+        self.console = console  # ConsoleBus or None
         self._ua_task: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
         self._calls: dict[str, SipCall] = {}  # session id -> SIP call
@@ -99,6 +117,7 @@ class CallManager:
         if self.ua is None or not self.ua.registered.is_set():
             raise NotRegistered
         session = self.store.create(request)
+        self._publish_created(session)
         self._spawn(self._dial(session))
         return session
 
@@ -139,6 +158,7 @@ class CallManager:
         except CapacityError:
             await call.reject(486, "Busy Here")
             return
+        self._publish_created(session)
         try:
             conn, answer = await self._answer(call.offer_sdp, stun_url=self.settings.sip_stun_url)
         except Exception:
@@ -149,16 +169,48 @@ class CallManager:
         await call.answer(answer)
         self._spawn(self._converse(session, call, conn))
 
+    # --- browser test calls (developer console) ------------------------
+    async def start_browser_call(self, request: CallRequest, offer_sdp: str) -> tuple[CallSession, str]:
+        """Talk to Vinita from a browser microphone (console). Returns (session, answer_sdp)."""
+        session = self.store.create(request)
+        self._publish_created(session, channel="browser")
+        try:
+            conn, answer = await self._answer(offer_sdp, stun_url=self.settings.sip_stun_url)
+        except Exception:
+            await self._finish(session, Outcome.FAILED)
+            raise
+        self._spawn(self._converse(session, BrowserCall(session.id), conn))
+        return session, answer
+
+    def _publish_created(self, session: CallSession, channel: str = "phone") -> None:
+        if self.console:
+            r = session.request
+            self.console.publish(
+                session.id,
+                "call.created",
+                channel=channel,
+                direction=r.direction.value,
+                purpose=r.purpose.value,
+                patient_phone=r.patient_phone,
+                caller_id=r.caller_id,
+                language=r.language.value if r.language else None,
+                reference=r.reference,
+            )
+
     # --- the conversation ---------------------------------------------
-    async def _converse(self, session: CallSession, call: SipCall, conn) -> None:
+    async def _converse(self, session: CallSession, call, conn) -> None:
+        """Run the conversation on an answered call (SipCall or BrowserCall)."""
         self.store.activate(session)
         self._calls[session.id] = call
+        if self.console:
+            self.console.publish(session.id, "call.active")
         ctx = CallContext(
             session=session,
             backend=self._backend_for(session.id),
             events=self.events,
             agent_name=self.settings.agent_name,
             transfer_targets=self.transfer_targets,
+            console=self.console,
         )
         self.events.notify(
             "session.started",

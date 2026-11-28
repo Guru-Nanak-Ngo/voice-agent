@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     backend_token: SecretStr = SecretStr("")
     voice_webhook_secret: SecretStr
     send_transcripts: bool = False
+    # Developer console at /console: live transcripts, Vinita's replies, tool calls, triage, browser test calls.
+    # Shows patient speech: keep it off in production unless access is restricted.
+    console_enabled: bool = False
 
     # Speech: ElevenLabs for both STT and TTS
     elevenlabs_api_key: SecretStr = SecretStr("")

@@ -7,7 +7,7 @@ import asyncio
 
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
-from pipecat.frames.frames import EndFrame, TTSSpeakFrame
+from pipecat.frames.frames import EndFrame, InterruptionFrame, TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -23,7 +23,7 @@ from voice_agent.flows.booking import create_booking_flow
 from voice_agent.flows.common import emergency_node, global_functions, start_emergency
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.survey import create_survey_flow
-from voice_agent.pipeline.processors import EmergencyTriage
+from voice_agent.pipeline.processors import ConsoleTap, EmergencyTriage
 from voice_agent.pipeline.services import build_llm, build_stt, build_triage, build_tts
 from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Purpose, TranscriptLine
@@ -55,10 +55,12 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
         [
             transport.input(),
             stt,
+            ConsoleTap(ctx, side="in"),
             triage,
             aggregators.user(),
             llm,
             tts,
+            ConsoleTap(ctx, side="out"),
             transport.output(),
             aggregators.assistant(),
         ]
@@ -73,6 +75,13 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
         llm=llm, context_aggregator=aggregators, worker=worker, transport=transport, global_functions=global_functions()
     )
     flow_manager.state["ctx"] = ctx
+
+    @flow_manager.event_handler("on_node_entered")
+    async def _node_entered(_fm, entered):
+        if ctx.console:
+            ctx.console.publish(
+                session.id, "flow.node", node=entered.node, previous=entered.previous_node, function=entered.function
+            )
 
     @transport.event_handler("on_client_connected")
     async def _connected(_transport, _client):
@@ -90,7 +99,11 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
 
     async def _watch_hangup():
         await session.hangup_requested.wait()
-        await worker.queue_frames([TTSSpeakFrame(GOODBYE.get(ctx.lang, GOODBYE["en"])), EndFrame()])
+        ctx.outcome = ctx.outcome or Outcome.NO_ACTION  # ended by the backend/console, not by the caller
+        # Stop mid-sentence (clears queued speech), then say goodbye and end.
+        await worker.queue_frames(
+            [InterruptionFrame(), TTSSpeakFrame(GOODBYE.get(ctx.lang, GOODBYE["en"])), EndFrame()]
+        )
 
     watcher = asyncio.create_task(_watch_hangup())
     try:
@@ -98,5 +111,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
     finally:
         watcher.cancel()
         for msg in context.get_messages():
+            if not isinstance(msg, dict):  # provider-specific entries, e.g. Gemini thought signatures
+                continue
             if msg.get("role") == "assistant" and isinstance(msg.get("content"), str):
                 session.transcript.append(TranscriptLine(role="agent", text=msg["content"]))

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vinita Console</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #16181d; --muted: #646b78; --line: #e3e6eb;
+    --accent: #0f766e; --accent-soft: #ccfbf1; --patient: #eef2ff; --patient-ink: #312e81;
+    --warn: #b45309; --warn-soft: #fef3c7; --danger: #b91c1c; --danger-soft: #fee2e2;
+    --ok: #15803d; --ok-soft: #dcfce7; --code: #f3f4f6; --radius: 10px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --panel: #171a21; --ink: #e7e9ee; --muted: #9aa1ad; --line: #2a2f3a;
+      --accent: #2dd4bf; --accent-soft: #123c38; --patient: #1e1b4b; --patient-ink: #c7d2fe;
+      --warn: #fbbf24; --warn-soft: #3a2a0a; --danger: #f87171; --danger-soft: #3b1212;
+      --ok: #4ade80; --ok-soft: #0f2f1a; --code: #11141a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font); }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--code); color: var(--muted); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--danger-soft); color: var(--danger); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font: inherit; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 600 14px var(--font); cursor: pointer; }
+  button.secondary { background: var(--code); color: var(--ink); border: 1px solid var(--line); }
+  button.danger { background: var(--danger); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .calls { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
+  .calls li { padding: 9px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .calls li:hover { background: var(--bg); } .calls li.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .calls .top { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
+  .calls .sub { font-size: 12px; color: var(--muted); }
+  .thread { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-height: 70vh; display: flex; flex-direction: column; }
+  .thread-head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .thread-head .title { font-weight: 700; margin-right: auto; }
+  .thread-head button { width: auto; margin: 0; padding: 6px 12px; }
+  .filters { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+  .filters label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }
+  .filters input { width: auto; }
+  .timeline { padding: 14px; overflow: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .empty { color: var(--muted); text-align: center; margin: auto; padding: 40px 10px; }
+  .msg { max-width: 78%; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg .who { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .75; margin-bottom: 2px; }
+  .msg.agent { align-self: flex-start; background: var(--accent-soft); border-bottom-left-radius: 4px; }
+  .msg.patient { align-self: flex-end; background: var(--patient); color: var(--patient-ink); border-bottom-right-radius: 4px; }
+  .msg.interim { opacity: .6; font-style: italic; }
+  .msg .t { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .event { align-self: center; max-width: 92%; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .event b { color: var(--ink); }
+  .tool { align-self: stretch; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 8px 10px; background: var(--bg); font-size: 12px; }
+  .tool.err { border-left-color: var(--danger); }
+  .tool summary { cursor: pointer; } .tool .name { font-family: var(--mono); font-weight: 700; }
+  pre { margin: 6px 0 0; padding: 8px; background: var(--code); border-radius: 6px; font: 12px/1.4 var(--mono); overflow: auto; max-height: 240px; white-space: pre-wrap; }
+  .triage { align-self: flex-end; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
+  .triage.em { background: var(--danger-soft); color: var(--danger); font-weight: 700; font-size: 12px; padding: 5px 10px; }
+  .banner { align-self: stretch; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+  .banner.ended { background: var(--code); } .banner.transfer, .banner.emergency { background: var(--danger-soft); color: var(--danger); }
+  #gate { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+  #gate .card { max-width: 420px; width: 100%; }
+  .meter { height: 6px; background: var(--code); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vinita Console</h1>
+  <span id="conn" class="pill">connecting…</span>
+  <span id="sip" class="pill">SIP: unknown</span>
+  <span id="backend" class="pill">backend: ?</span>
+  <span class="pill warn">Shows patient speech: for testing only</span>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Talk in browser</h2>
+      <div class="row">
+        <div><label for="b-purpose">Call type</label>
+          <select id="b-purpose"><option value="booking">Booking (patient calls)</option><option value="survey">Survey (demo visit)</option></select></div>
+        <div><label for="b-lang">Language</label>
+          <select id="b-lang"><option value="">Auto</option><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+      </div>
+      <label for="b-phone">Pretend to be (caller number)</label>
+      <input id="b-phone" value="0712000003" placeholder="0712000003">
+      <div class="hint">0712000003 is the demo patient Amina Wanjiku (DOB 12 Apr 1985). Any other number is a new patient. Use headphones to avoid echo.</div>
+      <button id="b-start">Start talking to Vinita</button>
+      <div class="meter" aria-hidden="true"><i id="b-meter"></i></div>
+      <audio id="b-audio" autoplay></audio>
+    </div>
+
+    <div class="card">
+      <h2>Call a phone</h2>
+      <div class="row">
+        <div><label for="p-purpose">Call type</label>
+          <select id="p-purpose"><option value="survey">Survey</option><option value="booking">Booking</option></select></div>
+        <div><label for="p-lang">Language</label>
+          <select id="p-lang"><option value="">Auto</option><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+      </div>
+      <label for="p-phone">Phone number</label>
+      <input id="p-phone" placeholder="0712345678">
+      <label for="p-appt">Appointment ID (survey)</label>
+      <input id="p-appt" value="01jdr1aaaaaaaaaaaaaaaaaaaa">
+      <button id="p-call">Call now</button>
+      <div class="hint" id="p-result"></div>
+    </div>
+
+    <div class="card">
+      <h2>Calls</h2>
+      <ul class="calls" id="calls"><li class="sub">No calls yet.</li></ul>
+    </div>
+  </section>
+
+  <section class="thread">
+    <div class="thread-head">
+      <span class="title" id="t-title">Select a call</span>
+      <span class="pill" id="t-status" hidden></span>
+      <div class="filters">
+        <label><input type="checkbox" id="f-tools" checked> tool calls</label>
+        <label><input type="checkbox" id="f-flow" checked> flow steps</label>
+        <label><input type="checkbox" id="f-triage"> routine triage</label>
+      </div>
+      <button class="danger" id="t-hangup" hidden>Hang up</button>
+    </div>
+    <div class="timeline" id="timeline"><div class="empty">Calls appear here live: what the patient says, what Vinita says, and every tool she uses.</div></div>
+  </section>
+</main>
+
+<div id="gate"><div class="card">
+  <h2>Connect to Vinita</h2>
+  <label for="g-key">Agent API key (AGENT_API_KEY in voice-agent/.env)</label>
+  <input id="g-key" type="password" autocomplete="off">
+  <button id="g-go">Connect</button>
+  <div class="hint">Kept in this tab only (sessionStorage).</div>
+</div></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
+let apiKey = store.get("vinita_key") || "";
+const calls = new Map();        // session_id -> {info, events: []}
+let selected = null, ws = null, browserCall = null;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function fmtTime(iso, start) { if (!start) return ""; const s = Math.max(0, (new Date(iso) - new Date(start)) / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}`, ...(opts.headers || {}) } });
+  const body = await r.json().catch(() => ({ message: r.statusText }));
+  if (!r.ok) throw new Error(body.message + (body.errors ? " " + JSON.stringify(body.errors) : ""));
+  return body.data;
+}
+
+// ---- live stream --------------------------------------------------------
+function connect() {
+  if (!apiKey) { $("gate").style.display = "flex"; return; }
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/console/stream`);
+  ws.onopen = () => ws.send(JSON.stringify({ api_key: apiKey }));
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "snapshot") {
+      setPill("conn", "live", "ok"); $("gate").style.display = "none";
+      showSip(ev.sip); $("backend").textContent = `backend: ${ev.backend_mode}`;
+      calls.clear(); ev.events.forEach(ingest); renderCalls();
+      if (!selected && calls.size) select([...calls.keys()].pop());
+      else renderThread();
+    } else if (ev.type === "status") { showSip(ev.sip); }
+    else { ingest(ev); renderCalls(); if (ev.session_id === selected) renderThread(); }
+  };
+  ws.onclose = (e) => {
+    if (e.code === 4401) { setPill("conn", "wrong API key", "bad"); apiKey = ""; store.set("vinita_key", ""); $("gate").style.display = "flex"; return; }
+    if (e.code === 4404) { setPill("conn", "console disabled (CONSOLE_ENABLED=false)", "bad"); return; }
+    setPill("conn", "reconnecting…", "warn"); setTimeout(connect, 2000);
+  };
+}
+function setPill(id, text, cls) { const p = $(id); p.textContent = text; p.className = `pill ${cls || ""}`; }
+function showSip(s) { if (!s) return; s.registered ? setPill("sip", `SIP ${s.extension} registered · ${s.active_calls} active`, "ok")
+                                                  : setPill("sip", `SIP not registered${s.last_error ? ": " + s.last_error : ""}`, "bad"); }
+
+function ingest(ev) {
+  if (!ev.session_id) return;
+  let c = calls.get(ev.session_id);
+  if (!c) { c = { info: { id: ev.session_id, status: "pending", start: ev.ts }, events: [] }; calls.set(ev.session_id, c); }
+  if (ev.type === "call.created") Object.assign(c.info, ev, { status: "ringing", start: ev.ts });
+  if (ev.type === "call.active") { c.info.status = "active"; c.info.connected = ev.ts; }
+  if (ev.type === "call.ended") { c.info.status = "ended"; c.info.outcome = ev.outcome; c.info.ended = ev.ts; }
+  if (ev.type === "triage" && ev.emergency) c.info.emergency = true;
+  c.events.push(ev);
+}
+
+// ---- calls list -----------------------------------------------------------
+function renderCalls() {
+  const ul = $("calls"); ul.replaceChildren();
+  if (!calls.size) { ul.append(el("li", "sub", "No calls yet.")); return; }
+  [...calls.values()].reverse().forEach(({ info }) => {
+    const li = el("li", info.id === selected ? "sel" : "");
+    const top = el("div", "top");
+    const dir = info.channel === "browser" ? "🎧 browser" : info.direction === "outbound" ? "↗ outbound" : "↘ inbound";
+    top.append(el("span", "", `${dir} · ${info.purpose || "call"}`));
+    const st = info.status === "ended" ? info.outcome : info.status;
+    top.append(el("span", `pill ${info.emergency ? "bad" : info.status === "active" ? "ok" : ""}`, info.emergency ? `🚨 ${st}` : st));
+    li.append(top, el("div", "sub", `${info.patient_phone || info.caller_id || "unknown caller"} · ${new Date(info.start).toLocaleTimeString()}`));
+    li.onclick = () => select(info.id);
+    ul.append(li);
+  });
+}
+function select(id) { selected = id; renderCalls(); renderThread(); }
+
+// ---- timeline -------------------------------------------------------------
+function renderThread() {
+  const tl = $("timeline"), c = calls.get(selected);
+  if (!c) return;
+  const { info } = c;
+  $("t-title").textContent = `${info.purpose || "call"} · ${info.patient_phone || info.caller_id || ""} · ${info.id}`;
+  const st = $("t-status"); st.hidden = false;
+  st.textContent = info.status === "ended" ? `ended: ${info.outcome}` : info.status;
+  st.className = `pill ${info.status === "active" ? "ok" : info.status === "ended" ? "" : "warn"}`;
+  $("t-hangup").hidden = info.status === "ended";
+  const stick = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 60;
+  tl.replaceChildren();
+  const show = { tools: $("f-tools").checked, flow: $("f-flow").checked, triage: $("f-triage").checked };
+  let agent = null, interim = null; const results = new Map();
+  c.events.forEach((e) => { if (e.type === "tool.result") results.set(e.id, e); });
+  const t0 = info.connected || info.start;
+  const closeAgent = () => { agent = null; };
+  for (const e of c.events) {
+    switch (e.type) {
+      case "agent.text": {
+        if (!agent) { agent = bubble("agent", "Vinita", "", e.ts, t0); tl.append(agent.node); }
+        const sep = agent.text && !/^[\s.,!?;:]/.test(e.text) && !/\s$/.test(agent.text) ? " " : "";
+        agent.text += sep + e.text; agent.body.textContent = agent.text; break;
+      }
+      case "agent.stopped": closeAgent(); break;
+      case "patient.interim":
+        if (!interim) { interim = bubble("patient interim", "Patient (hearing…)", "", e.ts, t0); tl.append(interim.node); }
+        interim.body.textContent = e.text; break;
+      case "patient.final":
+        if (interim) { interim.node.remove(); interim = null; }
+        closeAgent(); tl.append(bubble("patient", "Patient", e.text, e.ts, t0).node); break;
+      case "tool.call": {
+        if (!show.tools) break;
+        closeAgent();
+        const r = results.get(e.id);
+        const d = el("details", `tool ${r && r.error ? "err" : ""}`);
+        const s = el("summary"); s.append(el("span", "name", `ƒ ${e.name}`), document.createTextNode(r ? (r.error ? "  ✕ error" : "  ✓") : "  … running"));
+        d.append(s, el("pre", "", "arguments " + JSON.stringify(e.arguments, null, 2)));
+        if (r) d.append(el("pre", "", (r.error ? "error " + r.error + "\n" : "") + "result " + JSON.stringify(r.result, null, 2)));
+        tl.append(d); break;
+      }
+      case "flow.node": if (show.flow) { closeAgent(); tl.append(line(`→ step `, e.node, e.function ? `(via ${e.function})` : "", e.ts, t0)); } break;
+      case "triage":
+        if (e.emergency) tl.append(el("div", "triage em", `🚨 Emergency check: ${e.category} ${(e.confidence * 100).toFixed(0)}%: ${e.reason}`));
+        else if (show.triage) tl.append(el("div", "triage", `✓ no emergency (${(e.confidence * 100).toFixed(0)}%)`));
+        break;
+      case "transfer": closeAgent(); tl.append(el("div", "banner transfer", `↪ Transfer requested to ${e.target} (${e.extension || "no extension configured"}): ${e.reason}. ${e.note || ""}`)); break;
+      case "call.created": tl.append(line("☎ ", `${e.direction} ${e.purpose} call`, `${e.channel} · ${e.patient_phone || e.caller_id || ""}${e.language ? " · " + e.language : ""}`, e.ts, t0)); break;
+      case "call.active": tl.append(line("● ", "connected", "", e.ts, t0)); break;
+      case "call.ended": closeAgent(); tl.append(el("div", "banner ended", `■ Call ended: ${e.outcome}${e.summary ? ". " + e.summary : ""}${e.duration_secs ? ` (${e.duration_secs}s)` : ""}`)); break;
+    }
+  }
+  if (!tl.children.length) tl.append(el("div", "empty", "Waiting for the call to start…"));
+  if (stick) tl.scrollTop = tl.scrollHeight;
+}
+function bubble(cls, who, text, ts, t0) {
+  const node = el("div", `msg ${cls}`), body = el("div", "", text);
+  node.append(el("div", "who", who), body, el("div", "t", fmtTime(ts, t0)));
+  return { node, body, text };
+}
+function line(prefix, strong, rest, ts, t0) {
+  const d = el("div", "event"); d.append(document.createTextNode(prefix), el("b", "", strong));
+  if (rest) d.append(document.createTextNode(" " + rest)); d.append(el("span", "", fmtTime(ts, t0))); return d;
+}
+["f-tools", "f-flow", "f-triage"].forEach((id) => $(id).onchange = renderThread);
+$("t-hangup").onclick = async () => {
+  if (!selected) return;
+  try { await api(`/v1/calls/${selected}/hangup`, { method: "POST", body: "{}" }); } catch (e) { alert(e.message); }
+  if (browserCall && browserCall.session === selected) setTimeout(stopBrowser, 4000);
+};
+
+// ---- browser call (WebRTC mic) ---------------------------------------------
+$("b-start").onclick = () => (browserCall ? hangupBrowser() : startBrowser());
+async function startBrowser() {
+  const btn = $("b-start"); btn.disabled = true; btn.textContent = "Connecting…";
+  try {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    mic.getTracks().forEach((t) => pc.addTrack(t, mic));
+    pc.ontrack = (e) => { $("b-audio").srcObject = e.streams[0] || new MediaStream([e.track]); };
+    pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) stopBrowser(); };
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((res) => { if (pc.iceGatheringState === "complete") return res();
+      const t = setTimeout(res, 2500); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } }; });
+    const data = await api("/v1/console/webrtc", { method: "POST", body: JSON.stringify({
+      sdp: pc.localDescription.sdp, type: "offer", purpose: $("b-purpose").value,
+      language: $("b-lang").value || null, patient_phone: $("b-phone").value.trim() || null }) });
+    await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+    browserCall = { pc, mic, session: data.session_id, meter: startMeter(mic) };
+    select(data.session_id);
+    btn.textContent = "Hang up"; btn.className = "danger";
+  } catch (e) { alert("Could not start: " + e.message); stopBrowser(); }
+  finally { btn.disabled = false; }
+}
+async function hangupBrowser() {
+  const s = browserCall && browserCall.session;
+  if (s) { try { await api(`/v1/calls/${s}/hangup`, { method: "POST", body: "{}" }); } catch {} }
+  setTimeout(stopBrowser, 4000);  // let Vinita say goodbye
+}
+function stopBrowser() {
+  if (browserCall) { browserCall.meter && browserCall.meter(); browserCall.mic.getTracks().forEach((t) => t.stop()); browserCall.pc.close(); }
+  browserCall = null; const btn = $("b-start"); btn.textContent = "Start talking to Vinita"; btn.className = ""; $("b-meter").style.width = "0";
+}
+function startMeter(stream) {
+  try {
+    const ac = new AudioContext(), src = ac.createMediaStreamSource(stream), an = ac.createAnalyser(); an.fftSize = 512; src.connect(an);
+    const buf = new Uint8Array(an.fftSize); let on = true;
+    (function tick() { if (!on) return; an.getByteTimeDomainData(buf); let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $("b-meter").style.width = Math.min(100, peak * 1.6) + "%"; requestAnimationFrame(tick); })();
+    return () => { on = false; ac.close(); };
+  } catch { return null; }
+}
+
+// ---- phone call --------------------------------------------------------------
+$("p-call").onclick = async () => {
+  const out = $("p-result"); out.textContent = "Calling…";
+  try {
+    const purpose = $("p-purpose").value;
+    const d = await api("/v1/calls", { method: "POST", body: JSON.stringify({
+      purpose, patient_phone: $("p-phone").value.trim(), language: $("p-lang").value || null,
+      appointment_id: purpose === "survey" ? ($("p-appt").value.trim() || null) : null, reference: "console" }) });
+    out.textContent = `Dialling ${d.session_id}`; select(d.session_id);
+  } catch (e) { out.textContent = e.message; }
+};
+
+// ---- key gate -------------------------------------------------------------------
+$("g-go").onclick = () => { apiKey = $("g-key").value.trim(); store.set("vinita_key", apiKey); $("gate").style.display = "none"; connect(); };
+$("g-key").onkeydown = (e) => { if (e.key === "Enter") $("g-go").click(); };
+connect();
+</script>
+</body>
+</html>

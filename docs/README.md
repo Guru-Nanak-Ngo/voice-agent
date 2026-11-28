@@ -39,3 +39,4 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 | Webhooks | **Draft**: signer implemented, events defined |
 | Backend endpoints for the agent | **Partly built** in `backend@dd3c4fd` (patients, availability, appointments, fees). Agent client not yet aligned. Still missing: `voice_agent` role, feedback, voice webhooks |
 | Booking & survey conversation | Scaffolded on mock backend |
+| Developer console (`/console`) | **Working**: live transcripts, tool calls, triage, browser-mic test calls. Off by default (`CONSOLE_ENABLED`) |

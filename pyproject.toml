@@ -47,4 +47,4 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
 
 [tool.ruff.lint.isort]
-known-local-folder = ["conftest", "fake_pbx"]
+known-local-folder = ["conftest", "fake_pbx", "test_api"]

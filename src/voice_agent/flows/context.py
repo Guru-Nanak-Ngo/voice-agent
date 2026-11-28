@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from voice_agent.backend.client import HmsBackend
 from voice_agent.backend.models import Appointment, Doctor, Hold, Patient, Slot
@@ -41,6 +42,7 @@ class CallContext:
     emergency: bool = False  # set once an emergency was detected (triage or report_emergency)
     transfer_targets: dict[str, str] = field(default_factory=dict)  # target name -> SIP extension
     pending_transfer: str | None = None  # target to transfer to once Vinita has finished speaking
+    console: Any = None  # ConsoleBus for the developer console, or None
 
     @property
     def lang(self) -> str:

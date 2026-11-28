@@ -38,6 +38,17 @@ GOOGLE_API_KEY=... .venv/bin/pytest tests/evals -v   # live emergency-triage eva
 
 For real phone calls, set the `SIP_*` values in `.env` (extension, password, `SIP_WS_URL`). On start, Vinita registers with the PBX, and `GET /v1/health` shows `sip.registered`. No public URL or tunnel is needed: the agent connects *out* to the PBX.
 
+## Developer console
+
+`http://localhost:8100/console` is a live view of every call, for testing. It's **off by default**: set `CONSOLE_ENABLED=true` in `.env`, then restart.
+
+- **Live transcript:** what the patient says, as Vinita hears it (interim words, then final), and what Vinita says, word by word as she speaks.
+- **Her tasks, inline:** flow steps, every tool call with its arguments and result (patient lookup, slots, bookings, survey saves), emergency-triage verdicts, transfers, and the final outcome.
+- **Test without a phone:** *Talk in browser* connects your microphone to Vinita over WebRTC. Pick booking or survey, the language, and which caller to pretend to be (`0712000003` is the demo patient). Use headphones.
+- **Call a phone:** places a real outbound call through the PBX (`POST /v1/calls`). There's also a **Hang up** button.
+
+Sign in with `AGENT_API_KEY` from `.env`. The key is kept in that browser tab only. The console shows patient speech, so don't enable it on a server reachable by others unless access is restricted.
+
 ## Project structure
 
 ```
@@ -57,6 +68,10 @@ voice-agent/
 │   ├── api/
 │   │   ├── envelope.py           # backend-style envelope, errors, X-Request-Id
 │   │   └── routes.py             # /v1/health, POST /v1/calls, GET /v1/calls/{id}, …/hangup
+│   ├── console/
+│   │   ├── bus.py                # live event bus (transcripts, replies, tool calls, triage, outcomes)
+│   │   ├── routes.py             # /console page, WS /v1/console/stream, POST /v1/console/webrtc
+│   │   └── index.html            # the console (no build step)
 │   ├── telephony/
 │   │   ├── sipmsg.py             # SIP messages + digest auth
 │   │   ├── ua.py                 # SIP-over-WSS user agent: register, answer, dial, transfer (REFER), hang up

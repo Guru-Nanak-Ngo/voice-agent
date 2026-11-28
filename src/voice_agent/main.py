@@ -14,6 +14,8 @@ from voice_agent.api import envelope
 from voice_agent.api.routes import router
 from voice_agent.backend import HttpBackend, MockBackend
 from voice_agent.config import Settings, get_settings
+from voice_agent.console.bus import ConsoleBus
+from voice_agent.console.routes import router as console_router
 from voice_agent.events.webhooks import WebhookSender
 from voice_agent.sessions.models import CallSession, Outcome
 from voice_agent.sessions.store import SessionStore
@@ -80,6 +82,15 @@ def create_app(
                     {"role": t.role, "text": t.text, "at": t.at.isoformat()} for t in session.transcript
                 ]
             app.state.events.notify("session.ended", session, data)
+            app.state.console.publish(
+                session.id,
+                "call.ended",
+                outcome=outcome.value,
+                summary=session.summary,
+                duration_secs=data["duration_secs"],
+                appointment_ids=session.appointment_ids,
+                feedback_id=session.feedback_id,
+            )
 
         app.state.finish = finish
         app.state.calls = CallManager(
@@ -90,6 +101,7 @@ def create_app(
             finish=finish,
             call_runner=app.state.call_runner,
             ua=sip_ua,
+            console=app.state.console,
         )
         await app.state.calls.start()
 
@@ -120,6 +132,7 @@ def create_app(
         title=settings.app_name, version="v1", lifespan=lifespan, docs_url="/v1/docs", openapi_url="/v1/openapi.json"
     )
     app.state.settings = settings
+    app.state.console = ConsoleBus(enabled=settings.console_enabled)
     app.state.store = SessionStore(
         connect_timeout_secs=settings.session_connect_timeout_secs,
         retention_secs=settings.session_retention_secs,
@@ -128,6 +141,7 @@ def create_app(
     app.state.call_runner = call_runner or _default_call_runner()
     envelope.install(app)
     app.include_router(router)
+    app.include_router(console_router)
     return app
 
 
