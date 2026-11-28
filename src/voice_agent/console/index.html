@@ -134,12 +134,12 @@
       <input id="d-phone" inputmode="tel" placeholder="0712 345 678" required>
       <div class="dial-row">
         <div><label for="d-purpose">Call type</label>
-          <select id="d-purpose"><option value="survey">Post-visit survey</option><option value="booking">Booking</option></select></div>
+          <select id="d-purpose"><option value="booking">Booking</option><option value="survey">Post-visit survey</option></select></div>
         <div><label for="d-lang">Language</label>
           <select id="d-lang"><option value="">Not sure</option><option value="sw">Kiswahili</option><option value="en">English</option></select></div>
       </div>
-      <div id="d-appt-wrap"><label for="d-appt">Appointment ID (the visit to ask about)</label>
-        <input id="d-appt" value="01jdr1aaaaaaaaaaaaaaaaaaaa"></div>
+      <div id="d-appt-wrap" hidden><label for="d-appt">Appointment ID (the visit to ask about)</label>
+        <input id="d-appt" placeholder="from the appointment in the HMS"></div>
       <button type="submit" id="d-go">Call</button>
       <div class="dial-msg" id="d-msg" role="status"></div>
     </form>
@@ -215,7 +215,7 @@ function connect() {
     else if (ev.type === "audio.level") { if (ev.session_id === selected) waves[ev.side]?.push(ev.level, ev.secs); }
     else {
       ingest(ev);
-      if (ev.type === "call.created") {
+      if (ev.type === "call.created" && calls.has(ev.session_id)) {  // test calls are dropped in ingest()
         const t = dirOf(calls.get(ev.session_id).info);
         if (t === tab && $("follow").checked) { selected = selectedByTab[t] = ev.session_id; waves.agent.clear(); waves.caller.clear(); }
         else if (!selectedByTab[t] || calls.get(selectedByTab[t])?.info.status === "ended") selectedByTab[t] = ev.session_id;
@@ -257,8 +257,10 @@ function renderTabs() {
   document.querySelector(".calls h3").textContent = tab === "outbound" ? "Outgoing calls" : "Incoming calls";
 }
 
+const testSessions = new Set();  // simulated browser calls: never shown, the console is for real phone calls
 function ingest(ev) {
-  if (!ev.session_id) return;
+  if (!ev.session_id || testSessions.has(ev.session_id)) return;
+  if (ev.type === "call.created" && ev.channel === "browser") { testSessions.add(ev.session_id); calls.delete(ev.session_id); return; }
   let c = calls.get(ev.session_id);
   if (!c) { c = { info: { id: ev.session_id, status: "ringing", start: ev.ts }, events: [] }; calls.set(ev.session_id, c); }
   const i = c.info;
@@ -295,7 +297,7 @@ function renderCalls() {
   }
   list.reverse().slice(0, 30).forEach(({ info }) => {
     const li = el("li", info.id === selected ? "sel" : "");
-    const dir = info.channel === "browser" ? "Browser" : info.direction === "outbound" ? "Outgoing" : "Incoming";
+    const dir = info.direction === "outbound" ? "Outgoing" : "Incoming";
     li.append(el("span", "", `${info.emergency ? "🚨 " : ""}${dir} · ${info.who || "unknown"}`),
               el("span", "", info.status === "ended" ? info.outcome : info.status === "active" ? "● live" : "ringing"));
     li.onclick = () => { selected = selectedByTab[tab] = info.id; $("follow").checked = info.status !== "ended"; waves.agent.clear(); waves.caller.clear(); renderAll(); };
@@ -309,7 +311,7 @@ function renderStage() {
   $("state").textContent = label;
   if (!c) { $("callinfo").textContent = ""; return; }
   const { info } = c;
-  const dir = info.channel === "browser" ? "Browser test" : info.direction === "outbound" ? "Outgoing" : "Incoming";
+  const dir = info.direction === "outbound" ? "Outgoing" : "Incoming";
   const t = info.connected ? clock(info.ended || new Date().toISOString(), info.connected) : "";
   $("callinfo").textContent = `${dir} ${info.purpose || ""} call · ${info.who || "unknown caller"}${t ? " · " + t : ""}`;
 }
@@ -411,6 +413,7 @@ $("dial").onsubmit = async (ev) => {
   ev.preventDefault();
   const msg = $("d-msg"), btn = $("d-go"); msg.className = "dial-msg"; msg.textContent = "Calling…"; btn.disabled = true;
   const survey = purposeSel.value === "survey";
+  if (survey && !$("d-appt").value.trim()) { msg.className = "dial-msg err"; msg.textContent = "Enter the appointment ID of the visit to ask about."; btn.disabled = false; return; }
   try {
     const r = await fetch("/v1/calls", { method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
       body: JSON.stringify({ purpose: purposeSel.value, patient_phone: $("d-phone").value.trim(), language: $("d-lang").value || null,
