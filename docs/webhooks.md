@@ -106,7 +106,7 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 "data": {
   "target": "reception",
   "reason": "emergency",
-  "note": "Caller reports chest pain. Advised to call 999 or 112."
+  "note": "cardiac: Caller reports ongoing chest pain and sweating for an hour."
 }
 ```
 

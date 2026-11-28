@@ -34,7 +34,7 @@ The agent **stores no patient data**. A session holds context only in memory for
 └──────┬──────┘         ▼   (agent API key)        │ (Bearer, │ (HMAC)
        │          ┌─────────────────────────── Voice agent (Python, FastAPI + Pipecat) ─┐
        │  2. WSS  │  /v1/sessions   /v1/media/{session}   flows: booking, survey         │
-       └─────────►│  STT (ElevenLabs Scribe) → LLM → TTS (ElevenLabs)                    │
+       └─────────►│  STT (ElevenLabs) → LLM (Gemini) → TTS (ElevenLabs) + LLM triage     │
      audio stream └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -112,4 +112,4 @@ The agent's `PUBLIC_WS_BASE_URL` must be reachable by the provider (`wss://`). T
 | Agent → backend REST | Sanctum token of a service user with role `voice_agent` |
 | Agent → backend webhooks | `X-Voice-Signature` HMAC-SHA256 with `VOICE_WEBHOOK_SECRET`, plus timestamp replay window |
 
-Privacy (Kenya Data Protection Act 2019, see research.md §5): health data is *sensitive personal data*. The agent states at the start of every call that it is an AI assistant. It never logs raw transcripts with phone numbers or names unredacted, and it sends recordings and transcripts only to the backend. Call audio is processed by ElevenLabs (STT/TTS) and the LLM provider. Their data processing terms and region (ElevenLabs offers data-residency and zero-retention options) need to be confirmed. Sending sensitive data abroad (ElevenLabs and LLM servers are outside Kenya) needs a lawful basis under the DPA's cross-border rules, and may need explicit consent and ODPC approval.
+Privacy (Kenya Data Protection Act 2019, see research.md §5): health data is *sensitive personal data*. The agent states at the start of every call that it is an AI assistant. It never logs raw transcripts with phone numbers or names unredacted, and it sends recordings and transcripts only to the backend. Call audio is processed by ElevenLabs (STT/TTS), and transcripts by Google Gemini (conversation and emergency triage). Their data processing terms and region (ElevenLabs offers data-residency and zero-retention options) need to be confirmed. Sending sensitive data abroad (ElevenLabs and LLM servers are outside Kenya) needs a lawful basis under the DPA's cross-border rules, and may need explicit consent and ODPC approval.

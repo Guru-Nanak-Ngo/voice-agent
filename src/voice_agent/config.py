@@ -37,10 +37,13 @@ class Settings(BaseSettings):
     # Swahili or unknown-language calls then fall back to eleven_v4_turbo.
     elevenlabs_tts_model: str = "eleven_v4_turbo"
 
-    llm_provider: Literal["openai", "anthropic"] = "openai"
-    llm_model: str | None = None
-    openai_api_key: SecretStr = SecretStr("")
-    anthropic_api_key: SecretStr = SecretStr("")
+    # LLM: Gemini (Google AI Studio key) for the conversation and the emergency triage check
+    google_api_key: SecretStr = SecretStr("")
+    llm_model: str = "gemini-3.8-flash"
+    triage_enabled: bool = True
+    triage_model: str = "gemini-3.8-flash"
+    triage_min_confidence: float = 0.5
+    triage_timeout_secs: float = 4.0
 
     @property
     def webhook_url(self) -> str:

@@ -26,7 +26,7 @@ Patterns that recur in the sources:
 - **Schema-constrained tools.** The LLM never writes to the database directly. It calls a small set of typed tools (`find_patient`, `list_available_slots`, `book_appointment`, `reschedule`, `cancel`), and the backend validates every call.
 - **Temporary slot hold (lock).** Hold a slot for about 2–5 minutes while the patient confirms, so two callers can't take the same slot.
 - **Read-back confirmation.** Repeat doctor, date, time and patient name, and get an explicit "yes" before calling `book_appointment`.
-- **Escalation.** Emergency keywords (chest pain, bleeding, unconscious…) end the flow at once with emergency instructions and a transfer to staff. Repeated misunderstanding or a direct "talk to a human" request triggers a warm transfer to reception.
+- **Escalation.** A detected emergency (chest pain, bleeding, unconsciousness…; we detect it with an LLM, see §4b) ends the flow at once with emergency instructions and a transfer to staff. Repeated misunderstanding or a direct "talk to a human" request triggers a warm transfer to reception.
 - **Identity verification.** Check the caller ID against the patient's phone, then confirm one more factor (date of birth or registered name) before revealing or changing any appointment.
 
 ## 2. How post-visit survey voice agents work
@@ -87,6 +87,20 @@ See [architecture.md](architecture.md) for the integration design.
 | Local SIP trunk (e.g. Safaricom) + jambonz | Local numbers, local routing | via jambonz | More operations work. An option if cost or number availability rules out the others |
 
 **Emergency numbers:** 999 and 112 (national, free on all networks). Vinita tells callers to use either, and transfers to the hospital's emergency desk. Nairobi also has ambulance lines (e.g. Kenya Red Cross E-Plus, toll-free 1514). The hospital may prefer to give its own ambulance number instead.
+
+## 4b. LLM and emergency triage (decided 2026-11-29)
+
+**LLM: Google Gemini** (product choice), `gemini-3.8-flash` for both the conversation and the triage check. Google's API docs point new projects to 3.8 Flash. Flash-class keeps phone-call latency low, and Pipecat sends Gemini's lowest thinking level. Both models can be changed with `LLM_MODEL` / `TRIAGE_MODEL`, for example to a Gemini 4 model once it has been evaluated.
+
+**No hard-coded emergency keywords.** A keyword list misses paraphrases and Sheng ("amezimia" vs "ameanguka hajibu"), and false-alarms on "chest X-ray". Instead:
+
+1. Every final patient utterance, with the last 6 turns of context, is sent to Gemini with a triage instruction and a **JSON schema** (`emergency`, `category`, `confidence`, `reason`). It runs as a background task, so the conversation never waits for it.
+2. `emergency && confidence >= 0.5`: the flow jumps to an emergency step. Vinita gives 999/112 advice in the caller's language and asks the backend for a live transfer. The threshold is low on purpose: a false alarm costs a transfer, a miss can cost a life.
+3. Belt and braces: the conversation LLM also has a `report_emergency` tool. A triage timeout (4 s) or API error is logged and the call continues.
+4. Gemini safety filters are relaxed to `BLOCK_ONLY_HIGH` for medical content (self-harm and injury descriptions must not be blocked). If triage input is still blocked, that is treated as an emergency.
+5. `tests/evals/test_triage_live.py` holds English and Kiswahili emergency and routine cases (including traps like "X-ray ya kifua", or a past seizure). Run it with a real `GOOGLE_API_KEY` before go-live and after any model or prompt change, and add real anonymised cases over time.
+
+Cost and latency: one extra small Gemini call per patient sentence (a few hundred tokens). It doesn't add to Vinita's response time.
 
 ## 5. Compliance (Kenya Data Protection Act 2019): to confirm with legal
 
@@ -162,7 +176,7 @@ voice-agent/
 │   │   ├── dialer.py           # create SIP participant for survey calls
 │   │   └── scheduler.py        # poll/webhook → eligibility → queue → retries
 │   └── safety/
-│       ├── emergency.py        # red-flag detection
+│       ├── triage.py           # LLM emergency triage
 │       └── pii.py              # redact transcripts before logging
 ├── tests/
 │   ├── unit/                   # tools, backend client, eligibility rules
@@ -182,7 +196,7 @@ Design rules:
 1. ~~Framework~~: **Pipecat** (decided).
 2. ~~Speech~~: **ElevenLabs** STT + TTS (decided). ~~Languages~~: **English + Kiswahili** (decided).
 3. Telephony carrier for Kenyan numbers: Telnyx (recommended) / Twilio / Africa's Talking via jambonz (backend team's call).
-4. LLM provider (OpenAI / Anthropic), and whether the cross-border transfer is acceptable under DPA 2019.
+4. ~~LLM~~: **Google Gemini** (decided). Still open: whether the cross-border transfer is acceptable under DPA 2019.
 5. The backend team needs to add the appointments, doctors/slots and feedback modules (§6).
 6. Emergency guidance: 999/112 only, or also the hospital's own ambulance number?
 
@@ -228,3 +242,4 @@ Design rules:
 - [Telnyx Kenya numbers](https://telnyx.com/phone-numbers/kenya) · [Telnyx Kenya DID requirements](https://support.telnyx.com/en/articles/5466736-kenya-did-requirements)
 - [Twilio Kenya voice guidelines](https://www.twilio.com/en-us/guidelines/ke/kenya--voice-guidelines---twilio) · [Twilio Kenya voice pricing](https://www.twilio.com/voice/pricing/ke)
 - [Africa's Talking Voice API](https://apis.io/apis/africastalking/africastalking-voice-api/)
+- [Gemini API models](https://ai.google.dev/gemini-api/docs/models) · [Gemini API release notes](https://ai.google.dev/gemini-api/docs/changelog) · [Gemini model versions and lifecycle](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions)

@@ -18,7 +18,7 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 | HTTP / WebSocket | FastAPI + uvicorn |
 | STT | ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`): English, Kiswahili |
 | TTS | ElevenLabs `eleven_v4_turbo` (English, Kiswahili) via Text-to-Dialogue WebSocket. `eleven_flash_v2_5` optional, English only |
-| LLM | OpenAI or Anthropic, set by config |
+| LLM | Google Gemini `gemini-3.8-flash` (conversation + emergency triage), set by config |
 | VAD | Silero |
 
 ## Quick start
@@ -26,9 +26,10 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 ```bash
 python3.11 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; ELEVENLABS_* + LLM key for real calls
+cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; ELEVENLABS_API_KEY + GOOGLE_API_KEY for real calls
 .venv/bin/voice-agent         # http://localhost:8100/v1/health  ·  API docs: /v1/docs
 .venv/bin/pytest              # unit + flow tests, no network needed
+GOOGLE_API_KEY=... .venv/bin/pytest tests/evals -v   # live emergency-triage evaluation (costs a few API calls)
 .venv/bin/ruff check src tests
 ```
 
@@ -70,13 +71,15 @@ voice-agent/
 │   │   ├── booking.py            # verify/register → intent → doctor → slots → hold → confirm
 │   │   └── survey.py             # consent → ratings → comment → health → save → escalate
 │   ├── pipeline/
-│   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers, emergency guard
+│   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers
+│   │   ├── processors.py         # EmergencyTriage: LLM check on every patient sentence (async)
 │   │   └── services.py           # ElevenLabs STT/TTS + LLM factory, per-language TTS model choice
 │   └── safety/
-│       └── emergency.py          # red-flag keywords (English/Kiswahili) + 999/112 message
+│       └── triage.py             # Gemini emergency triage (structured output, medical safety settings)
 ├── tests/
 │   ├── conftest.py
-│   └── unit/                     # API, webhooks, backend client/mock, flows, emergency
+│   ├── unit/                     # API, webhooks, backend client/mock, flows, triage, services
+│   └── evals/                    # live Gemini triage cases (English/Kiswahili), need GOOGLE_API_KEY
 ├── Dockerfile
 ├── .github/workflows/ci.yml
 ├── .env.example

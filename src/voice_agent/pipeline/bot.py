@@ -1,15 +1,14 @@
 """One Pipecat pipeline per phone call.
 
-provider WS → serializer → STT → emergency guard → user ctx → LLM (Flows) → TTS → serializer → provider WS
+provider WS → serializer → STT → emergency triage (LLM, async) → user ctx → LLM (Flows) → TTS → serializer → provider WS
 """
 
 import asyncio
 
 from fastapi import WebSocket
-from loguru import logger
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.flows import FlowManager
-from pipecat.frames.frames import EndFrame, Frame, TranscriptionFrame, TTSSpeakFrame
+from pipecat.frames.frames import EndFrame, TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -18,16 +17,16 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 
 from voice_agent.config import Settings
 from voice_agent.flows.booking import create_booking_flow
-from voice_agent.flows.common import global_functions, request_transfer
+from voice_agent.flows.common import emergency_node, global_functions, start_emergency
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.survey import create_survey_flow
-from voice_agent.pipeline.services import build_llm, build_stt, build_tts
-from voice_agent.safety.emergency import EMERGENCY_MESSAGE, detect_emergency
+from voice_agent.pipeline.processors import EmergencyTriage
+from voice_agent.pipeline.services import build_llm, build_stt, build_triage, build_tts
+from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Provider, Purpose, TranscriptLine
 
 PHONE_SAMPLE_RATE = 8000
@@ -72,28 +71,6 @@ def make_serializer(provider: str, call_data):
     raise ValueError(f"Unsupported provider {provider}")
 
 
-class EmergencyGuard(FrameProcessor):
-    """Keyword backstop: on a red-flag phrase, speak emergency advice, request transfer, end the call."""
-
-    def __init__(self, ctx: CallContext):
-        super().__init__()
-        self._ctx, self._fired = ctx, False
-
-    async def process_frame(self, frame: Frame, direction: FrameDirection):
-        await super().process_frame(frame, direction)
-        if isinstance(frame, TranscriptionFrame):
-            self._ctx.session.transcript.append(TranscriptLine(role="patient", text=frame.text))
-            phrase = None if self._fired else detect_emergency(frame.text)
-            if phrase:
-                self._fired = True
-                logger.warning(f"{self._ctx.session.id}: emergency keyword '{phrase}'")
-                await self.push_frame(TTSSpeakFrame(EMERGENCY_MESSAGE.get(self._ctx.lang, EMERGENCY_MESSAGE["en"])))
-                await request_transfer(self._ctx, "emergency", f"Keyword detected: {phrase}", "emergency_desk")
-                await self.push_frame(EndFrame())
-                return
-        await self.push_frame(frame, direction)
-
-
 async def run_call(websocket: WebSocket, call_data, ctx: CallContext, settings: Settings) -> None:
     session = ctx.session
     transport = FastAPIWebsocketTransport(
@@ -111,11 +88,19 @@ async def run_call(websocket: WebSocket, call_data, ctx: CallContext, settings: 
         context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer())
     )
 
+    async def _on_emergency(result: TriageResult) -> None:
+        if await start_emergency(ctx, f"{result.category}: {result.reason}"):
+            await flow_manager.set_node_from_config(emergency_node(result.reason))
+
+    triage = EmergencyTriage(
+        ctx, build_triage(settings), context, _on_emergency, min_confidence=settings.triage_min_confidence
+    )
+
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
-            EmergencyGuard(ctx),
+            triage,
             aggregators.user(),
             llm,
             tts,

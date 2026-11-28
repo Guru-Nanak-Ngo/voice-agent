@@ -5,7 +5,7 @@ description = "Guru Nanak HMS voice agent: patient booking and post-visit survey
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "pipecat-ai[websocket,silero,elevenlabs,openai,anthropic]==1.17.0",
+    "pipecat-ai[websocket,silero,elevenlabs,google]==1.17.0",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "httpx>=0.27",

@@ -52,3 +52,16 @@ def test_vinita_voice_is_the_default():
     assert s.agent_name == "Vinita"
     assert s.elevenlabs_voice_id == "c2o6EMV8s1tFM7gcj0mI"
     assert build_tts(s.model_copy(update={}), Language.SW)._settings.voice == "c2o6EMV8s1tFM7gcj0mI"
+
+
+def test_llm_and_triage_are_gemini():
+    from pipecat.services.google.llm import GoogleLLMService
+
+    from voice_agent.pipeline.services import build_llm, build_triage
+    from voice_agent.safety.triage import GeminiTriage
+
+    s = _settings(google_api_key="g")
+    llm = build_llm(s)
+    assert isinstance(llm, GoogleLLMService) and llm._settings.model == "gemini-3.8-flash"
+    assert isinstance(build_triage(s), GeminiTriage)
+    assert build_triage(_settings(triage_enabled=False)) is None

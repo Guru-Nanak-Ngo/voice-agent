@@ -1,9 +1,10 @@
-"""STT / TTS / LLM factory. Speech is ElevenLabs (see docs/research.md §4)."""
+"""STT / TTS / LLM factory. Speech is ElevenLabs, the LLM is Gemini (see docs/research.md)."""
 
 from loguru import logger
 from pipecat.transcriptions.language import Language as PipecatLanguage
 
 from voice_agent.config import Settings
+from voice_agent.safety.triage import MEDICAL_SAFETY_SETTINGS, GeminiTriage
 from voice_agent.sessions.models import Language
 
 PIPECAT_LANGUAGE = {
@@ -67,17 +68,21 @@ def build_tts(settings: Settings, language: Language | None):
 
 
 def build_llm(settings: Settings):
-    if settings.llm_provider == "anthropic":
-        from pipecat.services.anthropic.llm import AnthropicLLMService
+    """Vinita's conversation model: Gemini via Pipecat (lowest thinking level, for phone-call latency)."""
+    from pipecat.services.google.llm import GoogleLLMService
 
-        return AnthropicLLMService(
-            api_key=settings.anthropic_api_key.get_secret_value(),
-            settings=AnthropicLLMService.Settings(**_given(model=settings.llm_model)),
-        )
+    return GoogleLLMService(
+        api_key=settings.google_api_key.get_secret_value(),
+        settings=GoogleLLMService.Settings(model=settings.llm_model, safety_settings=MEDICAL_SAFETY_SETTINGS),
+    )
 
-    from pipecat.services.openai.llm import OpenAILLMService
 
-    return OpenAILLMService(
-        api_key=settings.openai_api_key.get_secret_value(),
-        settings=OpenAILLMService.Settings(**_given(model=settings.llm_model)),
+def build_triage(settings: Settings) -> GeminiTriage | None:
+    """The emergency triage check (Gemini, structured output). None when disabled."""
+    if not settings.triage_enabled:
+        return None
+    return GeminiTriage(
+        api_key=settings.google_api_key.get_secret_value(),
+        model=settings.triage_model,
+        timeout_secs=settings.triage_timeout_secs,
     )

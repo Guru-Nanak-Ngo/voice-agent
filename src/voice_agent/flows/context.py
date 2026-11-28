@@ -38,6 +38,7 @@ class CallContext:
     survey: SurveyAnswers = field(default_factory=SurveyAnswers)
     outcome: Outcome | None = None
     agent_name: str = "Vinita"
+    emergency: bool = False  # set once an emergency was detected (triage or report_emergency)
 
     @property
     def lang(self) -> str:

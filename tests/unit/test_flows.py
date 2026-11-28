@@ -112,7 +112,10 @@ async def test_emergency_requests_transfer_and_ends():
     events = RecordingEvents()
     ctx = _ctx(events=events, language="sw")
     _, node = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
-    assert events.sent[0][1]["reason"] == "emergency" and "piga 999 au 112" in node["task_messages"][0]["content"]
+    assert events.sent[0][1]["reason"] == "emergency" and "999 or 112" in node["task_messages"][0]["content"]
+    assert ctx.emergency and node["post_actions"] == [{"type": "end_conversation"}]
+    _, again = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
+    assert len(events.sent) == 1  # transfer requested only once
     assert ctx.outcome is Outcome.TRANSFERRED
 
 

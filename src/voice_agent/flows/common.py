@@ -8,7 +8,6 @@ from zoneinfo import ZoneInfo
 from pipecat.flows import FlowArgs, FlowManager, FlowsFunctionSchema, NodeConfig
 
 from voice_agent.flows.context import CallContext
-from voice_agent.safety.emergency import EMERGENCY_MESSAGE
 from voice_agent.sessions.models import Outcome
 
 Handler = Callable[[FlowArgs, FlowManager], Awaitable[tuple[Any, NodeConfig | None]]]
@@ -78,17 +77,36 @@ async def transfer_to_human(args: FlowArgs, fm: FlowManager):
     return {"transferred": False, "message": "No staff available right now."}, None
 
 
-async def report_emergency(args: FlowArgs, fm: FlowManager):
-    ctx = ctx_of(fm)
-    await request_transfer(ctx, "emergency", f"Caller reports: {args.get('symptoms', '')}", target="emergency_desk")
-    return {"advice_given": True}, {
+def emergency_node(reason: str) -> NodeConfig:
+    """Vinita speaks the emergency guidance herself, in the caller's language. Facts are fixed; wording isn't."""
+    return {
         "name": "emergency",
         "task_messages": task(
-            "Say exactly this, then stop: " + EMERGENCY_MESSAGE.get(ctx.lang, EMERGENCY_MESSAGE["en"])
+            f"EMERGENCY ({reason}). Stop the current task. In the caller's language, calmly and briefly tell them "
+            "to call 999 or 112 now, or come straight to Guru Nanak Hospital's emergency department, and that "
+            "you are connecting them to hospital staff. If someone is unconscious or not breathing, tell them to "
+            "call 999 or 112 immediately. Two or three short sentences."
         ),
         "functions": [],
         "post_actions": [{"type": "end_conversation"}],
     }
+
+
+async def start_emergency(ctx: CallContext, reason: str) -> bool:
+    """Mark the call as an emergency and ask the backend to transfer it. False if already handled."""
+    if ctx.emergency:
+        return False
+    ctx.emergency = True
+    ctx.session.summary = f"EMERGENCY: {reason}"
+    await request_transfer(ctx, "emergency", reason, target="emergency_desk")
+    return True
+
+
+async def report_emergency(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    reason = f"Caller reports: {args.get('symptoms', '')}"
+    await start_emergency(ctx, reason)
+    return {"emergency_handled": True}, emergency_node(reason)
 
 
 async def end_call(args: FlowArgs, fm: FlowManager):
