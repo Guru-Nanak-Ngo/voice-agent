@@ -49,6 +49,9 @@ def role_message(ctx: CallContext, purpose_prompt: str) -> str:
         "asubuhi'); never convert times yourself. Keep every reply to one or two short spoken sentences: "
         "no lists, no markdown, no emojis. Say dates and times naturally. Never give medical advice or "
         "diagnoses. Never claim something is booked or saved unless a function result confirmed it. "
+        "Only call a function with information the caller actually said in this call: never guess, invent or "
+        "assume names, dates, numbers or what they want. If something is missing or unclear, ask for it. "
+        "Greet and introduce yourself only once, at the start of the call. "
         "If the caller asks for a human, call transfer_to_human. If the caller describes an emergency "
         "(chest pain, breathing trouble, heavy bleeding, unconsciousness, stroke signs, self-harm), "
         "call report_emergency immediately.\n\n" + purpose_prompt

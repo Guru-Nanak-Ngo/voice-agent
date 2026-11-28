@@ -52,9 +52,12 @@ class Settings(BaseSettings):
     # Primary speech-recognition language when a call's language is unknown ("en" or "sw"); the other is
     # always allowed as secondary. Scribe is never left to guess among all languages.
     stt_default_language: str = "sw"
-    # Turn-taking: pause (seconds) that ends a caller's sentence, and minimum loudness counted as speech (0-1)
-    vad_stop_secs: float = 0.8
-    vad_min_volume: float = 0.6
+    # Turn-taking (phone-tuned, see pipeline/services.py):
+    vad_stop_secs: float = 0.2  # Pipecat VAD pause; keep at Pipecat's 0.2 (its turn logic assumes it)
+    vad_min_volume: float = 0.6  # minimum loudness counted as speech (0-1)
+    stt_commit_silence_secs: float = 0.8  # Scribe's own silence before it finalises a sentence
+    turn_end_silence_secs: float = 1.0  # silence (after a transcript) that ends the caller's turn
+    interrupt_min_words: int = 3  # words needed to interrupt Vinita while she speaks (echo/'yeah' guard)
     # eleven_v4_turbo speaks English and Swahili. eleven_flash_v2_5 is faster but has no Swahili;
     # Swahili or unknown-language calls then fall back to eleven_v4_turbo.
     elevenlabs_tts_model: str = "eleven_v4_turbo"

@@ -81,8 +81,23 @@ def test_stt_default_language_is_configurable():
     assert (stt._settings.language, stt._settings.secondary_languages) == ("eng", ["swa"])
 
 
-def test_vad_waits_for_a_real_pause_on_phone_calls():
+def test_vad_keeps_pipecat_timing():
     from voice_agent.pipeline.services import vad_params
 
     p = vad_params(_settings())
-    assert p.stop_secs == 0.8 and p.min_volume == 0.6
+    assert p.stop_secs == 0.2 and p.min_volume == 0.6  # Pipecat's turn logic assumes 0.2
+
+
+def test_turn_taking_is_phone_tuned():
+    from pipecat.services.elevenlabs.stt import CommitStrategy
+    from pipecat.turns.user_start.min_words_user_turn_start_strategy import MinWordsUserTurnStartStrategy
+    from pipecat.turns.user_stop.speech_timeout_user_turn_stop_strategy import SpeechTimeoutUserTurnStopStrategy
+
+    from voice_agent.pipeline.services import turn_strategies
+
+    t = turn_strategies(_settings())
+    assert isinstance(t.start[0], MinWordsUserTurnStartStrategy) and t.start[0]._min_words == 3
+    assert isinstance(t.stop[0], SpeechTimeoutUserTurnStopStrategy)
+    stt = build_stt(_settings(), Language.SW)
+    assert stt._settings.vad_silence_threshold_secs == 0.8
+    assert stt._commit_strategy == CommitStrategy.VAD

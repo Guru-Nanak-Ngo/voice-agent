@@ -48,24 +48,48 @@ def build_stt(settings: Settings, language: Language | None):
     # the other Kenyan language stays allowed as secondary, because callers code-switch.
     primary = language or Language(settings.stt_default_language)
     secondary = [code for lang, code in SCRIBE_CODES.items() if lang is not primary]
+    # Scribe segments sentences itself (server VAD, ~0.8 s silence): committing on every 0.2 s Pipecat VAD
+    # pause chopped phone speech into fragments that lost the context of Kiswahili dates and numbers.
+    from pipecat.services.elevenlabs.stt import CommitStrategy
+
     return ElevenLabsRealtimeSTTService(
         api_key=settings.elevenlabs_api_key.get_secret_value(),
         include_language_detection=True,
+        commit_strategy=CommitStrategy.VAD,
+        ttfs_p99_latency=settings.stt_commit_silence_secs + 0.5,  # finals arrive after Scribe's silence window
         settings=ElevenLabsRealtimeSTTService.Settings(
-            model=settings.elevenlabs_stt_model, language=PIPECAT_LANGUAGE[primary], secondary_languages=secondary
+            model=settings.elevenlabs_stt_model,
+            language=PIPECAT_LANGUAGE[primary],
+            secondary_languages=secondary,
+            vad_silence_threshold_secs=settings.stt_commit_silence_secs,
         ),
     )
 
 
 def vad_params(settings: Settings):
-    """Voice-activity detection tuned for phone calls.
-
-    Each detected pause commits a transcript to Scribe. Pipecat's default 0.2 s pause chopped phone speech
-    into fragments ("Vina langu." / "12:00."), and Kiswahili dates and numbers lost their context.
-    """
+    """Pipecat voice-activity detection: fast (0.2 s) so interruptions and turn timing work as designed."""
     from pipecat.audio.vad.vad_analyzer import VADParams
 
     return VADParams(stop_secs=settings.vad_stop_secs, min_volume=settings.vad_min_volume)
+
+
+def turn_strategies(settings: Settings):
+    """When the caller's turn starts and ends, tuned for phone calls in English and Kiswahili.
+
+    - start: one word starts a turn, but while Vinita is speaking it takes `interrupt_min_words` words,
+      so line echo of her own voice, "yeah" or a cough no longer cut her off mid-sentence.
+    - stop: the turn ends after `turn_end_silence_secs` of silence *and* only once a transcript exists.
+      (Pipecat's default Smart Turn model is English-trained and expects 0.2 s VAD; with a longer pause it
+      ended turns before the transcript arrived, so Vinita answered nothing and repeated herself.)
+    """
+    from pipecat.turns.user_start.min_words_user_turn_start_strategy import MinWordsUserTurnStartStrategy
+    from pipecat.turns.user_stop.speech_timeout_user_turn_stop_strategy import SpeechTimeoutUserTurnStopStrategy
+    from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+    return UserTurnStrategies(
+        start=[MinWordsUserTurnStartStrategy(min_words=settings.interrupt_min_words)],
+        stop=[SpeechTimeoutUserTurnStopStrategy(user_speech_timeout=settings.turn_end_silence_secs)],
+    )
 
 
 def build_tts(settings: Settings, language: Language | None):

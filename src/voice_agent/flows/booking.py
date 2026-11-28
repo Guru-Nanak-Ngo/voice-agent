@@ -118,7 +118,7 @@ def _intent_node() -> NodeConfig:
         "functions": [
             fn(
                 "choose_intent",
-                "What the caller wants to do.",
+                "What the caller wants to do. Call it only after the caller has said it in this call; never guess.",
                 _intent,
                 {"intent": {"type": "string", "enum": ["book", "reschedule", "cancel"]}},
                 ["intent"],

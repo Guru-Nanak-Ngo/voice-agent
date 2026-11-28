@@ -40,7 +40,7 @@ For real phone calls, set the `SIP_*` values in `.env` (extension, password, `SI
 
 ## Live console
 
-`http://localhost:8100/console` is a live view of Vinita. It's **off by default**: set `CONSOLE_ENABLED=true` in `.env`, then restart. It doesn't configure Vinita; its only action is **Call a patient** (phone number, survey or booking, optional language), which places an outbound call through the PBX. It follows the live call automatically, and you can pick an earlier call from the list.
+`http://localhost:8100/console` is a live view of Vinita. It's **off by default**: set `CONSOLE_ENABLED=true` in `.env`, then restart. It doesn't configure Vinita. It has two tabs: **Inbound** (patients calling Vinita) and **Outbound** (calls she places). Each tab has its own call list and a live-call badge. The Outbound tab's only action is **Call a patient** (phone number, survey or booking, optional language), which places a call through the PBX. It follows the live call automatically, and you can pick an earlier call from the list.
 
 - **Vinita:** an avatar showing whether she is *listening*, *thinking* or *speaking*, plus the call (incoming or outgoing, number, timer).
 - **Soundwaves:** live voice levels for Vinita and for the caller. They're measured per 80 ms of audio and replayed at real speed, so Vinita's wave matches what the caller hears.

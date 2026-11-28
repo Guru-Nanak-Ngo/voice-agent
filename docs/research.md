@@ -86,6 +86,13 @@ See [architecture.md](architecture.md) for the integration design.
   2. The pause that ends a sentence went from Pipecat's 0.2 s to 0.8 s (`VAD_STOP_SECS`). 0.2 s chopped phone speech into fragments ("Vina langu." / "12:00.") that lost the context of dates and numbers.
 
   After the fixes, the same caller came out as "Habari, vina langu ni Wanjiku Kamau na nilizaliwa tarehe kumi na mbili, mwezi wa nne, mwaka elfu moja mia tisa tisini.", and `register_patient(1990-04-12)` ran. English: "My name is Peter Opieno… born on the 3rd of March, 1988". Names are still the weakest part.
+- **Turn-taking fix (2026-11-29, second live report: "not getting me, repeats the first message"):** the 0.8 s Pipecat VAD pause conflicted with Pipecat's default Smart Turn analyzer, which is English-trained and assumes 0.2 s. Its wait for the transcript "collapsed to 0 s", so turns ended before your words were transcribed, and Vinita replied to nothing and repeated her request. A short "yeah" or line echo could also cut her off. Now:
+  - Pipecat VAD stays at 0.2 s.
+  - Scribe segments sentences itself (`commit_strategy=VAD`, 0.8 s silence).
+  - The turn ends on a speech timeout (1.0 s of silence **and** a transcript present).
+  - While Vinita speaks, it takes 3 words to interrupt her (`MinWordsUserTurnStartStrategy`).
+
+  Verified: the quiet Kiswahili caller came out word-perfect, then `register_patient(1990-04-12)`. An English caller saying "Yeah." mid-greeting no longer cut her greeting short, then `verify_identity` with the correct name. The prompt also now forbids guessed function arguments: she had called `choose_intent(book)` before the caller said anything.
 - **Swahili clock:** Kiswahili times run 6 hours behind (10:30 = *saa nne na nusu asubuhi*). `flows/timefmt.py` converts them in code, and function results carry `say.sw`. Live check: given 10:30 / 11:00 / 11:45 slots, Vinita (flash-lite) offered *saa nne na nusu asubuhi, saa tano asubuhi, au saa sita kasorobo mchana*.
 - To check: Kiswahili/Sheng accuracy on real calls, and end-to-end latency with v4_turbo.
 

@@ -29,7 +29,7 @@
   header h1 small { color: var(--muted); font-weight: 500; }
   .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
   .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--danger-soft); color: var(--danger); }
-  main { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 16px; height: calc(100% - 57px); }
+  main { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 16px; height: calc(100% - 101px); }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr 1fr; height: auto; } .stage { grid-column: 1 / -1; } }
   @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
@@ -81,6 +81,12 @@
   .thought.end { border-left-color: var(--muted); background: var(--chip); }
   .thought .d { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
 
+  .tabs { display: flex; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .tabs button { appearance: none; border: 0; background: none; color: var(--muted); font: 600 14px var(--font); padding: 11px 14px 10px; border-bottom: 3px solid transparent; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--vinita); }
+  .tabs .badge { font-size: 11px; min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
+  .tabs .badge:empty { display: none; }
   .dial { width: 100%; text-align: left; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .dial h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
   .dial label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
@@ -102,6 +108,10 @@
   <span id="conn" class="pill">connecting…</span>
   <span id="sip" class="pill">phone line: unknown</span>
 </header>
+<nav class="tabs" role="tablist" aria-label="Call direction">
+  <button role="tab" id="tab-inbound" data-tab="inbound" aria-selected="true">Inbound <span class="badge" id="badge-inbound"></span></button>
+  <button role="tab" id="tab-outbound" data-tab="outbound" aria-selected="false">Outbound <span class="badge" id="badge-outbound"></span></button>
+</nav>
 
 <main>
   <section class="panel stage state-idle" id="stage">
@@ -198,13 +208,18 @@ function connect() {
     if (ev.type === "snapshot") {
       pill("conn", "live", "ok"); $("gate").style.display = "none"; showSip(ev.sip);
       calls.clear(); ev.events.forEach(ingest);
-      const live = latestLive() || [...calls.keys()].pop(); if (live) selected = live;
+      for (const t of ["inbound", "outbound"]) selectedByTab[t] = latestLive(t) || lastOf(t);
+      selected = selectedByTab[tab];
       renderAll();
     } else if (ev.type === "status") showSip(ev.sip);
     else if (ev.type === "audio.level") { if (ev.session_id === selected) waves[ev.side]?.push(ev.level, ev.secs); }
     else {
       ingest(ev);
-      if (ev.type === "call.created" && $("follow").checked) { selected = ev.session_id; waves.agent.clear(); waves.caller.clear(); }
+      if (ev.type === "call.created") {
+        const t = dirOf(calls.get(ev.session_id).info);
+        if (t === tab && $("follow").checked) { selected = selectedByTab[t] = ev.session_id; waves.agent.clear(); waves.caller.clear(); }
+        else if (!selectedByTab[t] || calls.get(selectedByTab[t])?.info.status === "ended") selectedByTab[t] = ev.session_id;
+      }
       if (ev.type === "agent.stopped" && ev.session_id === selected) waves.agent.clear();
       renderAll();
     }
@@ -217,7 +232,30 @@ function connect() {
 }
 function pill(id, text, cls) { const p = $(id); p.textContent = text; p.className = `pill ${cls}`; }
 function showSip(s) { if (s) s.registered ? pill("sip", `phone line ${s.extension} ready`, "ok") : pill("sip", "phone line offline", "bad"); }
-function latestLive() { let id = null; for (const [k, c] of calls) if (c.info.status !== "ended") id = k; return id; }
+function dirOf(info) { return info.direction === "outbound" ? "outbound" : "inbound"; }  // browser tests count as inbound
+function latestLive(t) { let id = null; for (const [k, c] of calls) if (c.info.status !== "ended" && dirOf(c.info) === t) id = k; return id; }
+function lastOf(t) { let id = null; for (const [k, c] of calls) if (dirOf(c.info) === t) id = k; return id; }
+
+// ---- tabs: Inbound / Outbound ------------------------------------------------------
+let tab = store.get("vinita_tab") === "outbound" ? "outbound" : "inbound";
+const selectedByTab = { inbound: null, outbound: null };
+function switchTab(t) {
+  if (selected) selectedByTab[tab] = selected;
+  tab = t; store.set("vinita_tab", t);
+  selected = selectedByTab[t] || latestLive(t) || lastOf(t);
+  $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
+  renderAll();
+}
+document.querySelectorAll(".tabs button").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+function renderTabs() {
+  for (const t of ["inbound", "outbound"]) {
+    $(`tab-${t}`).setAttribute("aria-selected", String(t === tab));
+    let live = 0; for (const c of calls.values()) if (dirOf(c.info) === t && c.info.status !== "ended") live++;
+    $(`badge-${t}`).textContent = live ? `${live} live` : "";
+  }
+  $("dial").hidden = tab !== "outbound";
+  document.querySelector(".calls h3").textContent = tab === "outbound" ? "Outgoing calls" : "Incoming calls";
+}
 
 function ingest(ev) {
   if (!ev.session_id) return;
@@ -246,17 +284,21 @@ function currentState(c) {
   return state;
 }
 
-function renderAll() { renderCalls(); renderStage(); renderConvo(); renderThink(); }
+function renderAll() { renderTabs(); renderCalls(); renderStage(); renderConvo(); renderThink(); }
 
 function renderCalls() {
   const ul = $("calls"); ul.replaceChildren();
-  if (!calls.size) { ul.append(el("li", "", "No calls yet")); return; }
-  [...calls.values()].reverse().slice(0, 30).forEach(({ info }) => {
+  const list = [...calls.values()].filter(({ info }) => dirOf(info) === tab);
+  if (!list.length) {
+    ul.append(el("li", "", tab === "outbound" ? "No outgoing calls yet" : "No incoming calls yet"));
+    return;
+  }
+  list.reverse().slice(0, 30).forEach(({ info }) => {
     const li = el("li", info.id === selected ? "sel" : "");
     const dir = info.channel === "browser" ? "Browser" : info.direction === "outbound" ? "Outgoing" : "Incoming";
     li.append(el("span", "", `${info.emergency ? "🚨 " : ""}${dir} · ${info.who || "unknown"}`),
               el("span", "", info.status === "ended" ? info.outcome : info.status === "active" ? "● live" : "ringing"));
-    li.onclick = () => { selected = info.id; $("follow").checked = info.status !== "ended"; waves.agent.clear(); waves.caller.clear(); renderAll(); };
+    li.onclick = () => { selected = selectedByTab[tab] = info.id; $("follow").checked = info.status !== "ended"; waves.agent.clear(); waves.caller.clear(); renderAll(); };
     ul.append(li);
   });
 }
@@ -275,7 +317,7 @@ setInterval(renderStage, 1000);
 
 function renderConvo() {
   const box = $("convo"), c = calls.get(selected);
-  if (!c) return;
+  if (!c) { box.replaceChildren(el("div", "empty", emptyText("The caller's words and Vinita's replies appear here as they speak."))); return; }
   const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.replaceChildren();
   const t0 = c.info.connected || c.info.start;
@@ -298,6 +340,10 @@ function renderConvo() {
   if (!box.children.length) box.append(el("div", "empty", "Waiting for someone to speak…"));
   if (stick) box.scrollTop = box.scrollHeight;
 }
+function emptyText(rest) {
+  return tab === "outbound" ? `No outgoing call selected. Use "Call a patient" to start one. ${rest}`
+                            : `Waiting for a patient to call Vinita. ${rest}`;
+}
 function bubble(cls, who, ts, t0) {
   const node = el("div", `msg ${cls}`), body = el("div");
   node.append(el("div", "who", who), body, el("div", "t", clock(ts, t0)));
@@ -306,7 +352,7 @@ function bubble(cls, who, ts, t0) {
 
 function renderThink() {
   const box = $("think"), c = calls.get(selected);
-  if (!c) return;
+  if (!c) { box.replaceChildren(el("div", "empty", emptyText("Her goal, the tools she uses and her emergency checks appear here."))); return; }
   const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.replaceChildren();
   const results = new Map(); c.events.forEach((e) => e.type === "tool.result" && results.set(e.id, e));
@@ -336,7 +382,7 @@ function makeWave(canvasId, labelId, colorVar) {
   const cv = $(canvasId), bars = new Array(90).fill(0), queue = []; let carry = 0;
   return {
     push(level, secs) { queue.push([level, secs || 0.08]); if (queue.length > 400) queue.splice(0, queue.length - 400); },
-    clear() { queue.length = 0; },
+    clear() { queue.length = 0; bars.fill(0); carry = 0; draw(); },
     tick(dt) {
       carry += dt; let moved = false;
       while (queue.length && carry >= queue[0][1]) { carry -= queue[0][1]; bars.push(queue.shift()[0]); bars.shift(); moved = true; }
@@ -374,7 +420,7 @@ $("dial").onsubmit = async (ev) => {
       const detail = body.errors ? Object.values(body.errors).flat().join(" ") : "";
       throw new Error(`${body.message || r.statusText}${detail ? " " + detail : ""}`);
     }
-    selected = body.data.session_id; $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
+    selected = selectedByTab.outbound = body.data.session_id; $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
     msg.textContent = `Calling ${$("d-phone").value.trim()}…`; renderAll();
   } catch (e) { msg.className = "dial-msg err"; msg.textContent = e.message; }
   finally { btn.disabled = false; }
