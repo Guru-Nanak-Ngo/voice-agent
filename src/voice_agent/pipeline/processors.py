@@ -2,14 +2,17 @@
 
 from collections.abc import Awaitable, Callable
 
+import numpy as np
 from loguru import logger
 from pipecat.frames.frames import (
     BotStoppedSpeakingFrame,
     Frame,
     FunctionCallInProgressFrame,
     FunctionCallResultFrame,
+    InputAudioRawFrame,
     InterimTranscriptionFrame,
     TranscriptionFrame,
+    TTSAudioRawFrame,
     TTSTextFrame,
 )
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -125,4 +128,44 @@ class ConsoleTap(FrameProcessor):
                         result=frame.result,
                         error=frame.error,
                     )
+        await self.push_frame(frame, direction)
+
+
+LEVEL_WINDOW_SECS = 0.08  # one voice-level sample per 80 ms of audio
+
+
+class AudioLevelTap(FrameProcessor):
+    """Publishes voice loudness (0..1) for the console soundwaves. Observes only.
+
+    side="caller": audio coming in from the call. side="agent": Vinita's TTS audio. Levels are measured
+    per 80 ms of *audio* (not wall time): TTS arrives in bursts faster than real time, and the console
+    replays the levels at real speed so the wave matches what the caller hears.
+    """
+
+    def __init__(self, ctx: CallContext, *, side: str):
+        super().__init__()
+        self._ctx, self._side = ctx, side
+        self._frame_type = InputAudioRawFrame if side == "caller" else TTSAudioRawFrame
+        self._acc: list[np.ndarray] = []
+        self._acc_samples = 0
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if self._ctx.console is not None and isinstance(frame, self._frame_type) and frame.audio:
+            samples = np.frombuffer(frame.audio, dtype=np.int16)
+            self._acc.append(samples)
+            self._acc_samples += len(samples) // max(1, frame.num_channels)
+            window = int(frame.sample_rate * LEVEL_WINDOW_SECS)
+            if self._acc_samples >= window:
+                chunk = np.concatenate(self._acc).astype(np.float32) / 32768.0
+                level = float(min(1.0, np.sqrt(np.mean(chunk**2)) * 4))  # RMS, scaled so speech reaches ~0.5-1
+                self._ctx.console.publish(
+                    self._ctx.session.id,
+                    "audio.level",
+                    ephemeral=True,
+                    side=self._side,
+                    level=round(level, 3),
+                    secs=round(self._acc_samples / frame.sample_rate, 3),
+                )
+                self._acc, self._acc_samples = [], 0
         await self.push_frame(frame, direction)

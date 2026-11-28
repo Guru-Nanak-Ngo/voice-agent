@@ -23,7 +23,7 @@ from voice_agent.flows.booking import create_booking_flow
 from voice_agent.flows.common import emergency_node, global_functions, start_emergency
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.survey import create_survey_flow
-from voice_agent.pipeline.processors import ConsoleTap, EmergencyTriage
+from voice_agent.pipeline.processors import AudioLevelTap, ConsoleTap, EmergencyTriage
 from voice_agent.pipeline.services import build_llm, build_stt, build_triage, build_tts
 from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Purpose, TranscriptLine
@@ -54,6 +54,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
     pipeline = Pipeline(
         [
             transport.input(),
+            AudioLevelTap(ctx, side="caller"),
             stt,
             ConsoleTap(ctx, side="in"),
             triage,
@@ -61,6 +62,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
             llm,
             tts,
             ConsoleTap(ctx, side="out"),
+            AudioLevelTap(ctx, side="agent"),
             transport.output(),
             aggregators.assistant(),
         ]

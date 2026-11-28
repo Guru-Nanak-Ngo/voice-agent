@@ -144,3 +144,27 @@ def test_browser_call_needs_api_key(settings, webhooks):
     settings.console_enabled = True
     with _client(settings) as c:
         assert c.post("/v1/console/webrtc", json={"sdp": "v=0 offer-from-browser"}).status_code == 401
+
+
+async def test_audio_levels_are_ephemeral_and_per_80ms_of_audio():
+    import numpy as np
+    from pipecat.frames.frames import InputAudioRawFrame, TTSAudioRawFrame
+
+    from voice_agent.pipeline.processors import AudioLevelTap
+
+    bus = ConsoleBus()
+    q = bus.subscribe()
+    ctx = CallContext(session=make_session(), backend=MockBackend(), events=RecordingEvents(), console=bus)
+    caller, agent = AudioLevelTap(ctx, side="caller"), AudioLevelTap(ctx, side="agent")
+    for tap in (caller, agent):
+        tap.push_frame = lambda *a, **k: asyncio.sleep(0)
+        tap._check_started = lambda frame: True
+    loud = (np.sin(np.linspace(0, 200, 320)) * 12000).astype(np.int16).tobytes()  # 20 ms at 16 kHz
+    for _ in range(8):  # 160 ms of caller audio -> 2 levels
+        await caller.process_frame(InputAudioRawFrame(loud, 16000, 1), FrameDirection.DOWNSTREAM)
+    await agent.process_frame(
+        TTSAudioRawFrame(b"\x00\x00" * 1280, 16000, 1), FrameDirection.DOWNSTREAM
+    )  # 80 ms silence
+    levels = [q.get_nowait() for _ in range(q.qsize())]
+    assert [(e["side"], e["level"] > 0.3) for e in levels] == [("caller", True), ("caller", True), ("agent", False)]
+    assert bus.history() == []  # never stored

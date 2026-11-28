@@ -33,11 +33,13 @@ class ConsoleBus:
         self._history: deque[dict] = deque(maxlen=history)
         self._subscribers: set[asyncio.Queue] = set()
 
-    def publish(self, session_id: str | None, type_: str, **data: Any) -> None:
+    def publish(self, session_id: str | None, type_: str, *, ephemeral: bool = False, **data: Any) -> None:
+        """ephemeral events (voice levels) go to live viewers only, never into history."""
         if not self.enabled:
             return
         event = {"ts": now().isoformat(), "session_id": session_id, "type": type_, **_jsonable(data)}
-        self._history.append(event)
+        if not ephemeral:
+            self._history.append(event)
         for q in list(self._subscribers):
             try:
                 q.put_nowait(event)
