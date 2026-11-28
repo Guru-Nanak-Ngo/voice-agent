@@ -7,6 +7,7 @@ from voice_agent.backend.client import BackendError
 from voice_agent.backend.models import Appointment, FeedbackIn
 from voice_agent.flows.common import ctx_of, end_node, fn, role_message, task
 from voice_agent.flows.context import CallContext, SurveyAnswers
+from voice_agent.flows.timefmt import spoken
 from voice_agent.sessions.models import Outcome
 
 RATING = {"type": "integer", "minimum": 1, "maximum": 5}
@@ -37,7 +38,7 @@ def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig
     s = ctx.session.request.context
     name = s.get("patient_name") or appointment.patient.name
     doctor = s.get("doctor_name") or appointment.doctor.name
-    visit = appointment.start_at.strftime("%d %B")
+    visit = spoken(appointment.start_at)[ctx.lang].rsplit(",", 1)[0]  # date only, in the call language
     return {
         "name": "consent",
         "role_message": role_message(ctx, SURVEY_PROMPT),

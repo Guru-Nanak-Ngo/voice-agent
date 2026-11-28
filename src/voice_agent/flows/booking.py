@@ -7,6 +7,7 @@ from pipecat.flows import FlowArgs, FlowManager, NodeConfig
 from voice_agent.backend.client import BackendError, SlotUnavailable
 from voice_agent.flows.common import ctx_of, end_node, fn, request_transfer, role_message, task
 from voice_agent.flows.context import CallContext
+from voice_agent.flows.timefmt import spoken
 from voice_agent.sessions.models import Outcome
 
 MAX_SLOTS_OFFERED = 3
@@ -136,7 +137,8 @@ async def _intent(args: FlowArgs, fm: FlowManager):
     if not ctx.upcoming:
         return {"upcoming": []}, _anything_else_node("Tell them they have no upcoming appointments.")
     listing = [
-        {"appointment_id": a.id, "doctor": a.doctor.name, "start_at": a.start_at.isoformat()} for a in ctx.upcoming
+        {"appointment_id": a.id, "doctor": a.doctor.name, "start_at": a.start_at.isoformat(), "say": spoken(a.start_at)}
+        for a in ctx.upcoming
     ]
     return {"upcoming": listing}, {
         "name": "pick",
@@ -273,7 +275,10 @@ async def _find_slots(args: FlowArgs, fm: FlowManager):
     elif part == "afternoon":
         slots = [s for s in slots if s.start_at.hour >= 12]
     ctx.offered_slots = slots[:MAX_SLOTS_OFFERED]
-    return {"doctor": ctx.doctor.name, "slots": [s.start_at.isoformat() for s in ctx.offered_slots]}, None
+    return {
+        "doctor": ctx.doctor.name,
+        "slots": [{"start_at": s.start_at.isoformat(), "say": spoken(s.start_at)} for s in ctx.offered_slots],
+    }, None
 
 
 async def _hold_slot(args: FlowArgs, fm: FlowManager):
@@ -288,7 +293,7 @@ async def _hold_slot(args: FlowArgs, fm: FlowManager):
     except SlotUnavailable:
         return {"held": False, "message": "That slot was just taken; call find_slots again."}, None
     ctx.hold_start = start
-    return {"held": True, "doctor": ctx.doctor.name, "start_at": start.isoformat()}, {
+    return {"held": True, "doctor": ctx.doctor.name, "start_at": start.isoformat(), "say": spoken(start)}, {
         "name": "confirm",
         "task_messages": task("Read back: patient name, doctor, day, date and time. Ask them to confirm."),
         "functions": [
@@ -323,9 +328,12 @@ async def _confirm(args: FlowArgs, fm: FlowManager):
     ctx.session.appointment_ids.append(appt.id)
     ctx.outcome = Outcome.COMPLETED
     ctx.session.summary = f"{ctx.intent or 'book'}: {appt.doctor.name} at {appt.start_at.isoformat()}"
-    return {"booked": True, "doctor": appt.doctor.name, "start_at": appt.start_at.isoformat()}, _anything_else_node(
-        "Confirm the appointment is booked, and remind them to arrive 15 minutes early."
-    )
+    return {
+        "booked": True,
+        "doctor": appt.doctor.name,
+        "start_at": appt.start_at.isoformat(),
+        "say": spoken(appt.start_at),
+    }, _anything_else_node("Confirm the appointment is booked, and remind them to arrive 15 minutes early.")
 
 
 def _anything_else_node(prefix: str) -> NodeConfig:

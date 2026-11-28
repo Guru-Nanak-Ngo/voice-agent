@@ -34,7 +34,8 @@ async def test_booking_happy_path_books_through_backend():
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
     result, _ = await booking._find_slots({"preferred_date": tomorrow, "part_of_day": "morning"}, fm)
     assert 1 <= len(result["slots"]) <= booking.MAX_SLOTS_OFFERED
-    result, node = await booking._hold_slot({"start_at": result["slots"][0]}, fm)
+    assert "saa" in result["slots"][0]["say"]["sw"]
+    result, node = await booking._hold_slot({"start_at": result["slots"][0]["start_at"]}, fm)
     assert result["held"] and node["name"] == "confirm"
     result, node = await booking._confirm({"confirmed": True}, fm)
     assert result["booked"] and node["name"] == "anything_else"

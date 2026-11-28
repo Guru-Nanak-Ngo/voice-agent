@@ -69,7 +69,8 @@ voice-agent/
 │   │   ├── context.py            # per-call state
 │   │   ├── common.py             # system prompt, transfer, emergency, end
 │   │   ├── booking.py            # verify/register → intent → doctor → slots → hold → confirm
-│   │   └── survey.py             # consent → ratings → comment → health → save → escalate
+│   │   ├── survey.py             # consent → ratings → comment → health → save → escalate
+│   │   └── timefmt.py            # spoken times: English, and Kiswahili on the Swahili clock
 │   ├── pipeline/
 │   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers
 │   │   ├── processors.py         # EmergencyTriage: LLM check on every patient sentence (async)
