@@ -90,7 +90,14 @@ See [architecture.md](architecture.md) for the integration design.
 
 ## 4b. LLM and emergency triage (decided 2026-11-29)
 
-**LLM: Google Gemini** (product choice), `gemini-3.8-flash` for both the conversation and the triage check. Google's API docs point new projects to 3.8 Flash. Flash-class keeps phone-call latency low, and Pipecat sends Gemini's lowest thinking level. Both models can be changed with `LLM_MODEL` / `TRIAGE_MODEL`, for example to a Gemini 4 model once it has been evaluated.
+**LLM: Google Gemini** (product choice). **Current default: `gemini-3.5-flash-lite`** for both the conversation and the triage check (decided 2026-11-29). Google's API docs list it, with 3.8 Flash, as the models for new projects. Change with `LLM_MODEL` / `TRIAGE_MODEL`.
+
+**Why not `gemini-3.8-flash` yet (tested 2026-11-29):** the project's key is on the **free tier**. On it, every Flash model (3.5–3.8) returned `504 DEADLINE_EXCEEDED`, even for "Say hi", while flash-lite answered in about 1 s. The free tier also caps flash-lite at **15 requests/minute**. Vinita makes about 2 requests per caller sentence (reply + triage), so one call can hit the cap; triage then quietly returns no verdict. Free-tier inputs may also be used by Google to improve its products, which is **not acceptable for patient health data** (Kenya DPA 2019). **Before real patients: enable billing on the Google project, then re-run `tests/evals` on `gemini-3.8-flash` and switch if it passes.**
+
+Live results on `gemini-3.5-flash-lite` (2026-11-29):
+- Triage eval: **13/13** (7 emergencies caught, 6 routine calls incl. "X-ray ya kifua", a past seizure and a waiting-time complaint correctly not flagged). Slowest response 2.2 s, within the 4 s timeout.
+- Function calling with Vinita's real prompts and functions: Kiswahili greeting with AI disclosure. DOB spoken in Kiswahili words became `verify_identity(1985-04-12)`. "Nataka ku-book appointment na daktari wa ngozi" became `choose_intent(book)`. "baba yangu ameanguka… hapumui" mid-booking became `report_emergency`. All under 2 s.
+- Not yet checked: full multi-turn booking and survey calls end-to-end on audio, and Sheng-heavy callers. Flash-lite is a smaller model, so re-check conversation quality before go-live.
 
 **No hard-coded emergency keywords.** A keyword list misses paraphrases and Sheng ("amezimia" vs "ameanguka hajibu"), and false-alarms on "chest X-ray". Instead:
 

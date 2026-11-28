@@ -39,9 +39,11 @@ class Settings(BaseSettings):
 
     # LLM: Gemini (Google AI Studio key) for the conversation and the emergency triage check
     google_api_key: SecretStr = SecretStr("")
-    llm_model: str = "gemini-3.8-flash"
+    # flash-lite for now: the project key is free tier, where the Flash models time out (2026-11-29).
+    # Switch to gemini-3.8-flash once billing is enabled and it passes tests/evals.
+    llm_model: str = "gemini-3.5-flash-lite"
     triage_enabled: bool = True
-    triage_model: str = "gemini-3.8-flash"
+    triage_model: str = "gemini-3.5-flash-lite"
     triage_min_confidence: float = 0.5
     triage_timeout_secs: float = 4.0
 

@@ -18,7 +18,7 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 | HTTP / WebSocket | FastAPI + uvicorn |
 | STT | ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`): English, Kiswahili |
 | TTS | ElevenLabs `eleven_v4_turbo` (English, Kiswahili) via Text-to-Dialogue WebSocket. `eleven_flash_v2_5` optional, English only |
-| LLM | Google Gemini `gemini-3.8-flash` (conversation + emergency triage), set by config |
+| LLM | Google Gemini `gemini-3.5-flash-lite` for now (conversation + emergency triage); `gemini-3.8-flash` once billing is on |
 | VAD | Silero |
 
 ## Quick start

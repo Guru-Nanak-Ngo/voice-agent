@@ -62,6 +62,6 @@ def test_llm_and_triage_are_gemini():
 
     s = _settings(google_api_key="g")
     llm = build_llm(s)
-    assert isinstance(llm, GoogleLLMService) and llm._settings.model == "gemini-3.8-flash"
+    assert isinstance(llm, GoogleLLMService) and llm._settings.model == "gemini-3.5-flash-lite"
     assert isinstance(build_triage(s), GeminiTriage)
     assert build_triage(_settings(triage_enabled=False)) is None
