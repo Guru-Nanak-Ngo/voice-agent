@@ -80,7 +80,7 @@ Plan: make STT/TTS pluggable through config, and benchmark Sarvam vs. Soniox on 
 | TTS (optional) | `eleven_flash_v2_5` | en, hi (**no Punjabi**) | `ElevenLabsTTSService` (multi-stream WebSocket) |
 
 - The v2.5 flash/turbo models don't support Punjabi, and the v3/v4 models aren't served on the standard TTS WebSocket. So the agent picks the class from the model, and any Punjabi or unknown-language call uses `eleven_v4_turbo`, even when flash is configured (`pipeline/services.py`).
-- One voice (`ELEVENLABS_VOICE_ID`) is used for all languages. Choose it by listening to Hindi and Punjabi samples on 8 kHz phone audio.
+- One voice is used for all languages: Vinita, `ELEVENLABS_VOICE_ID=c2o6EMV8s1tFM7gcj0mI` (chosen 2026-11-28). Check it on 8 kHz phone audio in Hindi and Punjabi.
 - Turn-taking stays on our Silero VAD (Scribe `commit_strategy=manual`).
 - To check: Punjabi accuracy on real calls, end-to-end latency with v4_turbo compared with flash, and ElevenLabs data residency and retention for DPDP.
 

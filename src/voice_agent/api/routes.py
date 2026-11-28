@@ -115,7 +115,9 @@ async def media(websocket: WebSocket, session_id: str, token: str = ""):
         await st.finish(session, Outcome.FAILED)
         return
 
-    ctx = CallContext(session=session, backend=st.backend_for(session.id), events=st.events)
+    ctx = CallContext(
+        session=session, backend=st.backend_for(session.id), events=st.events, agent_name=st.settings.agent_name
+    )
     await st.events.send(
         "session.started",
         session,

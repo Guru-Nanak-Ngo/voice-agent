@@ -37,6 +37,7 @@ class CallContext:
     selected: Appointment | None = None
     survey: SurveyAnswers = field(default_factory=SurveyAnswers)
     outcome: Outcome | None = None
+    agent_name: str = "Vinita"
 
     @property
     def lang(self) -> str:

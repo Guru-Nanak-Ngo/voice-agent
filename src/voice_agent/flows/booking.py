@@ -25,8 +25,8 @@ async def create_booking_flow(ctx: CallContext) -> NodeConfig:
     if ctx.session.patient_id:
         ctx.candidates = [p for p in ctx.candidates if p.id == ctx.session.patient_id] or ctx.candidates
     greeting = (
-        "Greet the caller: say this is Guru Nanak Hospital's automated assistant and the call may be "
-        "recorded for quality. "
+        f"Greet the caller: say you are {ctx.agent_name}, Guru Nanak Hospital's automated assistant, and that "
+        "the call may be recorded for quality. "
     )
     node: NodeConfig = _verify_node(greeting) if ctx.candidates else _register_node(greeting)
     node["role_message"] = role_message(ctx, BOOKING_PROMPT)

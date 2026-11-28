@@ -38,7 +38,9 @@ def task(text: str) -> list[dict]:
 def role_message(ctx: CallContext, purpose_prompt: str) -> str:
     today = datetime.now().astimezone().strftime("%A %d %B %Y")
     return (
-        "You are the voice assistant of Guru Nanak Hospital, speaking with a patient on the phone. "
+        f"You are {ctx.agent_name}, the voice assistant of Guru Nanak Hospital, speaking with a patient on the phone. "
+        f"If asked your name, say {ctx.agent_name}. You are an AI assistant, not a human: say so if asked. "
+        "In Hindi and Punjabi use feminine first-person grammar (e.g. 'main bata rahi hoon', 'ਮੈਂ ਦੱਸ ਰਹੀ ਹਾਂ'). "
         f"Today is {today} (India Standard Time). "
         f"Speak {LANGUAGE_NAMES.get(ctx.lang, 'English')}; if the caller clearly prefers another of "
         "English, Hindi or Punjabi, switch to it. Keep every reply to one or two short spoken sentences: "

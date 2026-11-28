@@ -42,8 +42,9 @@ def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig
         "name": "consent",
         "role_message": role_message(ctx, SURVEY_PROMPT),
         "task_messages": task(
-            f"Greet {name}. Say you are Guru Nanak Hospital's automated assistant, the call may be recorded "
-            f"for quality, and you are calling about their visit to {doctor} on {visit}. Ask if they have two "
+            f"Greet {name}. Say you are {ctx.agent_name}, Guru Nanak Hospital's automated assistant, that the call "
+            f"may be recorded for quality, and that you are calling about their visit to {doctor} on {visit}. "
+            "Ask if they have two "
             "minutes for a few quick questions."
         ),
         "functions": [

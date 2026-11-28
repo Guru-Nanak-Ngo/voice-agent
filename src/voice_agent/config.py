@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "Guru Nanak Voice Agent"
+    # Persona: the name the agent introduces itself with on every call
+    agent_name: str = "Vinita"
     host: str = "0.0.0.0"
     port: int = 8100
     log_level: str = "INFO"
@@ -29,7 +31,7 @@ class Settings(BaseSettings):
 
     # Speech: ElevenLabs for both STT and TTS
     elevenlabs_api_key: SecretStr = SecretStr("")
-    elevenlabs_voice_id: str = ""
+    elevenlabs_voice_id: str = "c2o6EMV8s1tFM7gcj0mI"  # Vinita
     elevenlabs_stt_model: str = "scribe_v2_realtime"
     # eleven_v4_turbo speaks en/hi/pa. eleven_flash_v2_5 is faster but en/hi only;
     # Punjabi or unknown-language calls then fall back to eleven_v4_turbo.

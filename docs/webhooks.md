@@ -82,7 +82,7 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
   "feedback_id": null,
   "summary": "Booked follow-up with Dr. Asha Kaur on 2 Dec 10:30.",
   "transcript": [
-    { "role": "agent", "text": "Namaste, this is the Guru Nanak Hospital assistant…", "at": "2026-11-28T20:00:10+00:00" },
+    { "role": "agent", "text": "Namaste, I'm Vinita, Guru Nanak Hospital's automated assistant…", "at": "2026-11-28T20:00:10+00:00" },
     { "role": "patient", "text": "…", "at": "…" }
   ]
 }

@@ -1,6 +1,6 @@
 # Guru Nanak HMS — Voice Agent
 
-Python service that answers and places phone calls for the Guru Nanak Hospital Management System:
+Python service that answers and places phone calls for the Guru Nanak Hospital Management System. The agent introduces herself as **Vinita**:
 
 - **Booking (inbound):** patient calls, then books, reschedules or cancels an appointment.
 - **Survey (outbound):** after a visit, asks the patient how the service was, saves the answers, and escalates complaints and health concerns.

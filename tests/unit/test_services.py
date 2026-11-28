@@ -46,3 +46,10 @@ def test_flash_model_falls_back_for_punjabi(language, expected):
 def test_stt_is_elevenlabs_scribe_realtime():
     assert isinstance(build_stt(_settings(), Language.PA), ElevenLabsRealtimeSTTService)
     assert isinstance(build_stt(_settings(), None), ElevenLabsRealtimeSTTService)
+
+
+def test_vinita_voice_is_the_default():
+    s = Settings(agent_api_key="k", voice_webhook_secret="w", _env_file=None)
+    assert s.agent_name == "Vinita"
+    assert s.elevenlabs_voice_id == "c2o6EMV8s1tFM7gcj0mI"
+    assert build_tts(s.model_copy(update={}), Language.HI)._settings.voice == "c2o6EMV8s1tFM7gcj0mI"

@@ -114,3 +114,14 @@ async def test_emergency_requests_transfer_and_ends():
     _, node = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
     assert events.sent[0][1]["reason"] == "emergency" and "112" in node["task_messages"][0]["content"]
     assert ctx.outcome is Outcome.TRANSFERRED
+
+
+async def test_agent_introduces_herself_as_vinita():
+    ctx = _ctx()
+    node = await booking.create_booking_flow(ctx)
+    assert "You are Vinita" in node["role_message"]
+    assert "you are Vinita" in node["task_messages"][0]["content"]
+
+    sctx = _ctx("survey")
+    appt = await sctx.backend.get_appointment(DEMO_SURVEY_APPOINTMENT_ID)
+    assert "you are Vinita" in survey.create_survey_flow(sctx, appt)["task_messages"][0]["content"]
