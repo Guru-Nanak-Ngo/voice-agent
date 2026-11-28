@@ -1,11 +1,11 @@
 # Guru Nanak HMS — Voice Agent
 
-Python service that answers and places phone calls for the Guru Nanak Hospital Management System. The agent introduces herself as **Vinita**:
+Python service that answers and places phone calls for the Guru Nanak Hospital Management System (Guru Nanak Hospital, Nairobi, Kenya). The agent introduces herself as **Vinita**:
 
 - **Booking (inbound):** patient calls, then books, reschedules or cancels an appointment.
 - **Survey (outbound):** after a visit, asks the patient how the service was, saves the answers, and escalates complaints and health concerns.
 
-It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backend)**. The backend owns VoIP (numbers, provider, dialing, transfers) and asks this service to run the conversation. Telephony audio reaches us as a provider media-stream WebSocket (Exotel / Twilio / Plivo / Telnyx), and Pipecat runs STT → LLM → TTS.
+It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backend)**. The backend owns VoIP (numbers, provider, dialing, transfers) and asks this service to run the conversation. Telephony audio reaches us as a provider media-stream WebSocket (Telnyx / Twilio recommended for Kenya; Plivo / Exotel also supported), and Pipecat runs STT → LLM → TTS.
 
 > **Backend developers:** the integration contract is in [`docs/`](docs/README.md). Start with [architecture.md](docs/architecture.md), then [agent-api.md](docs/agent-api.md), [webhooks.md](docs/webhooks.md) and [backend-requirements.md](docs/backend-requirements.md).
 
@@ -16,8 +16,8 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 | Language | Python 3.11–3.13 |
 | Voice pipeline | [Pipecat](https://github.com/pipecat-ai/pipecat) `1.17.0` + Pipecat Flows (`pipecat.flows`) |
 | HTTP / WebSocket | FastAPI + uvicorn |
-| STT | ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`): English, Hindi, Punjabi |
-| TTS | ElevenLabs `eleven_v4_turbo` (en/hi/pa) via Text-to-Dialogue WebSocket. `eleven_flash_v2_5` optional for en/hi |
+| STT | ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`): English, Kiswahili |
+| TTS | ElevenLabs `eleven_v4_turbo` (English, Kiswahili) via Text-to-Dialogue WebSocket. `eleven_flash_v2_5` optional, English only |
 | LLM | OpenAI or Anthropic, set by config |
 | VAD | Silero |
 
@@ -32,7 +32,7 @@ cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; ELEVENL
 .venv/bin/ruff check src tests
 ```
 
-`BACKEND_MODE=mock` (the default) uses an in-memory HMS with demo data, because the backend has no appointment endpoints yet. The demo caller is `+919800000003` (Gurpreet Kaur, DOB 1985-04-12), and the demo survey appointment is `01jdr1aaaaaaaaaaaaaaaaaaaa`. Set `BACKEND_MODE=http` with `BACKEND_URL` (production: `https://nanak-api.techlup.co.ke`) and `BACKEND_TOKEN` to use the real backend.
+`BACKEND_MODE=mock` (the default) uses an in-memory HMS with demo data, because the backend has no appointment endpoints yet. The demo caller is `+254712000003` (Amina Wanjiku, DOB 1985-04-12), and the demo survey appointment is `01jdr1aaaaaaaaaaaaaaaaaaaa`. Set `BACKEND_MODE=http` with `BACKEND_URL` (production: `https://nanak-api.techlup.co.ke`) and `BACKEND_TOKEN` to use the real backend.
 
 For real phone calls, the provider must reach `PUBLIC_WS_BASE_URL` over `wss://`. Locally, run a tunnel, for example `ngrok http 8100`.
 
@@ -73,7 +73,7 @@ voice-agent/
 │   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers, emergency guard
 │   │   └── services.py           # ElevenLabs STT/TTS + LLM factory, per-language TTS model choice
 │   └── safety/
-│       └── emergency.py          # red-flag keywords (en/hi/pa) + emergency message
+│       └── emergency.py          # red-flag keywords (English/Kiswahili) + 999/112 message
 ├── tests/
 │   ├── conftest.py
 │   └── unit/                     # API, webhooks, backend client/mock, flows, emergency

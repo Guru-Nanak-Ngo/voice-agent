@@ -1,7 +1,7 @@
 """In-memory fake of the HMS endpoints in docs/backend-requirements.md.
 
 Used for local development and tests until the backend ships these modules.
-Demo caller: +919800000003 (Gurpreet Kaur, DOB 1985-04-12), matches backend's demo patient phone style.
+Demo caller: +254712000003 (Amina Wanjiku, DOB 1985-04-12, prefers Kiswahili). Times are East Africa Time.
 """
 
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -20,11 +20,11 @@ from voice_agent.backend.models import (
 )
 from voice_agent.ids import ulid
 
-IST = timezone(timedelta(hours=5, minutes=30))
+EAT = timezone(timedelta(hours=3), name="EAT")  # Africa/Nairobi, no DST
 SLOT_MINUTES = 15
 HOLD_MINUTES = 5
 
-DEMO_PATIENT_PHONE = "+919800000003"
+DEMO_PATIENT_PHONE = "+254712000003"
 DEMO_SURVEY_APPOINTMENT_ID = "01jdr1aaaaaaaaaaaaaaaaaaaa"
 
 
@@ -35,25 +35,25 @@ class MockBackend:
         ortho = Department(id=ulid(), name="Orthopaedics")
         self.departments = [gm, derm, ortho]
         self.doctors = [
-            Doctor(id=ulid(), name="Dr. Asha Kaur", department=gm, languages=["en", "hi", "pa"]),
-            Doctor(id=ulid(), name="Dr. Harpreet Singh", department=derm, languages=["en", "pa"]),
-            Doctor(id=ulid(), name="Dr. Rohan Mehta", department=ortho, languages=["en", "hi"]),
+            Doctor(id=ulid(), name="Dr. Asha Kaur", department=gm, languages=["en", "sw"]),
+            Doctor(id=ulid(), name="Dr. Harpreet Singh", department=derm, languages=["en", "sw"]),
+            Doctor(id=ulid(), name="Dr. Brian Otieno", department=ortho, languages=["en", "sw"]),
         ]
         self.patients: dict[str, Patient] = {}
         demo = Patient(
             id=ulid(),
-            name="Gurpreet Kaur",
+            name="Amina Wanjiku",
             phone=DEMO_PATIENT_PHONE,
             date_of_birth=date(1985, 4, 12),
             gender="female",
-            preferred_language="pa",
+            preferred_language="sw",
         )
         self.patients[demo.id] = demo
         self.appointments: dict[str, Appointment] = {}
         self.holds: dict[str, tuple[str, datetime, datetime]] = {}  # id -> (doctor_id, start_at, expires_at)
         self.feedback: dict[str, Feedback] = {}  # appointment_id -> feedback
 
-        visit = datetime.combine(date.today() - timedelta(days=1), time(11, 0), IST)
+        visit = datetime.combine(date.today() - timedelta(days=1), time(11, 0), EAT)
         self.appointments[DEMO_SURVEY_APPOINTMENT_ID] = Appointment(
             id=DEMO_SURVEY_APPOINTMENT_ID,
             patient=Ref(id=demo.id, name=demo.name),
@@ -118,10 +118,10 @@ class MockBackend:
 
     async def list_slots(self, doctor_id, *, from_date, to_date) -> list[Slot]:
         self._doctor(doctor_id)
-        slots, day, now = [], from_date, datetime.now(IST)
+        slots, day, now = [], from_date, datetime.now(EAT)
         while day <= to_date:
             if day.weekday() < 6:  # Mon–Sat OPD
-                start = datetime.combine(day, time(10, 0), IST)
+                start = datetime.combine(day, time(10, 0), EAT)
                 while start.time() < time(13, 0):
                     if start > now and not self._taken(doctor_id, start):
                         slots.append(Slot(start_at=start, end_at=start + timedelta(minutes=SLOT_MINUTES)))

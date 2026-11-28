@@ -33,8 +33,7 @@ from voice_agent.sessions.models import Outcome, Provider, Purpose, TranscriptLi
 PHONE_SAMPLE_RATE = 8000
 GOODBYE = {
     "en": "Thank you for calling Guru Nanak Hospital. Goodbye.",
-    "hi": "गुरु नानक अस्पताल को कॉल करने के लिए धन्यवाद। नमस्ते।",
-    "pa": "ਗੁਰੂ ਨਾਨਕ ਹਸਪਤਾਲ ਨੂੰ ਕਾਲ ਕਰਨ ਲਈ ਧੰਨਵਾਦ। ਸਤ ਸ੍ਰੀ ਅਕਾਲ।",
+    "sw": "Asante kwa kupiga simu Hospitali ya Guru Nanak. Kwaheri.",
 }
 
 

@@ -67,7 +67,7 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 ### `session.started`
 
 ```json
-"data": { "purpose": "booking", "direction": "inbound", "provider": "exotel", "language": "hi" }
+"data": { "purpose": "booking", "direction": "inbound", "provider": "telnyx", "language": "sw" }
 ```
 
 ### `session.ended`
@@ -76,11 +76,11 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 "data": {
   "outcome": "completed",
   "duration_secs": 152,
-  "language": "hi",
+  "language": "sw",
   "patient_id": "01jdq5…",
   "appointment_ids": ["01jdr5…"],
   "feedback_id": null,
-  "summary": "Booked follow-up with Dr. Asha Kaur on 2 Dec 10:30.",
+  "summary": "Booked follow-up with Dr. Asha Kaur on 2 Dec 10:30 EAT.",
   "transcript": [
     { "role": "agent", "text": "Namaste, I'm Vinita, Guru Nanak Hospital's automated assistant…", "at": "2026-11-28T20:00:10+00:00" },
     { "role": "patient", "text": "…", "at": "…" }
@@ -106,7 +106,7 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 "data": {
   "target": "reception",
   "reason": "emergency",
-  "note": "Caller reports chest pain. Advised to call 112."
+  "note": "Caller reports chest pain. Advised to call 999 or 112."
 }
 ```
 

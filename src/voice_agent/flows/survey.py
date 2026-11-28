@@ -27,9 +27,9 @@ def escalations(a: SurveyAnswers) -> list[dict]:
 
 SURVEY_PROMPT = (
     "Purpose: a short satisfaction survey (under 3 minutes) about the patient's recent visit. "
-    'Ratings are 1 (very bad) to 5 (excellent). Map spoken answers to numbers ("very good"/"bahut '
-    'achha" = 5, "theek"/"thik si" = 3, "bad"/"kharab" = 2). If unsure, repeat the number back. '
-    "Be warm and never argue with feedback."
+    'Ratings are 1 (very bad) to 5 (excellent). Map spoken answers to numbers ("excellent"/"bora sana" = 5, '
+    '"very good"/"nzuri sana" = 4 or 5, "okay"/"sawa"/"poa" = 3, "bad"/"mbaya" = 2, '
+    '"very bad"/"mbaya sana" = 1). If unsure, repeat the number back. Be warm and never argue with feedback.'
 )
 
 
@@ -170,7 +170,7 @@ async def _health(args: FlowArgs, fm: FlowManager):
     if ctx.survey.health_concern:
         return {"saved": True}, end_node(
             "Say you are sorry they are not feeling better, that a member of the hospital team will call "
-            "them back, and that if it gets worse they should come to the hospital or call 112. Say goodbye."
+            "them back, and that if it gets worse they should come to the hospital or call 999 or 112. Say goodbye."
         )
     return {"saved": True}, end_node("Thank them for the feedback, wish them good health, say goodbye.")
 

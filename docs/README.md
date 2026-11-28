@@ -22,7 +22,7 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 - Error status codes follow the backend table: 401, 403, 404, 405, 422, 429, 500.
 - `X-Request-Id` is accepted and echoed. Per call, the agent uses the **session id** as `X-Request-Id` on every backend request, so one call's actions appear together in `GET /api/v1/audit-logs?request_id=<session_id>`.
 - IDs: backend records are referenced by their ULID (lowercase, 26 characters). Agent sessions use ids of the form `vs_<ulid>`.
-- Timestamps are ISO-8601 with offset. Phone numbers are E.164 (`+919800000003`).
+- Timestamps are ISO-8601 with offset. Phone numbers are E.164 (`+254712000003`). The hospital is in Nairobi, Kenya, so times shown to patients are East Africa Time (UTC+3).
 
 ## Change process
 

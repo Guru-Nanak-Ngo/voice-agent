@@ -1,6 +1,6 @@
 # Voice Agent Research: Booking & Post-Visit Survey
 
-Date: 2026-11-28 · Backend checked at `Guru-Nanak-Ngo/backend@45c5dad`
+Date: 2026-11-28 · Backend checked at `Guru-Nanak-Ngo/backend@383ed6c` · **Hospital: Guru Nanak Hospital, Nairobi, Kenya**
 
 The agent has two jobs:
 
@@ -50,7 +50,7 @@ A survey fits a **fixed, state-machine flow** better than a free-form agent: eve
 | Option | Type | Telephony | Fit for us |
 |---|---|---|---|
 | **LiveKit Agents** (Python) | Open source, self-host or LiveKit Cloud | Built-in SIP: inbound, outbound (`create_sip_participant`), warm transfer examples | Strong. Multi-agent handoff (`Agent` classes, `session.userdata`), function tools, outbound calling recipe |
-| **Pipecat** (+ Pipecat Flows, now in core as `pipecat.flows`) | Open source, Python | Via transport (Twilio/Plivo/Exotel WebSocket, Daily SIP) | Strong. Flows suits the survey state machine. Documented Indian stack: Exotel/Plivo + Pipecat + Sarvam |
+| **Pipecat** (+ Pipecat Flows, now in core as `pipecat.flows`) | Open source, Python | Via transport (Twilio/Plivo/Exotel WebSocket, Daily SIP) | Strong. Flows suits the survey state machine. Serializers for Telnyx and Twilio, the recommended carriers for Kenya |
 | Vapi | Managed | Built in | Fastest to prototype. Less control, per-minute cost, data leaves our infrastructure |
 | Retell | Managed | Built in | No-code focus. Least flexible |
 
@@ -58,41 +58,47 @@ A survey fits a **fixed, state-machine flow** better than a free-form agent: eve
 
 See [architecture.md](architecture.md) for the integration design.
 
-## 4. Language & speech providers (India: Hindi / Punjabi / English)
+## 4. Languages, speech and telephony (Kenya)
 
-| Provider | Languages | Notes |
-|---|---|---|
-| **Sarvam AI** | Hindi, Punjabi, + 9 Indic | STT + TTS (+ LLM). TTS tuned for 8 kHz phone audio. India-hosted. Documented with Exotel, Pipecat and Vapi |
-| **Soniox** | Strong Punjabi | STT + streaming TTS. Pipecat and LiveKit integrations. Claims <200 ms STT (vendor figure) |
-| Deepgram / ElevenLabs | English, Hindi (Hinglish) | Good English/Hinglish. Punjabi coverage unclear |
-| Azure Speech | Hindi, Punjabi | Exotel recommends it for Punjabi STT |
+> **Correction (2026-11-28):** the hospital is **Guru Nanak Hospital in Nairobi, Kenya**, not India. The earlier India-based research (Hindi/Punjabi, Sarvam/Soniox, Exotel, DPDP Act) is superseded by this section and §5.
 
-Telephony carriers with SIP in India: **Exotel, Plivo, Telnyx, Twilio.** We need an Indian DID number and an outbound SIP trunk.
+**Languages: English + Kiswahili** (Kenya's two official languages; decided 2026-11-28). Callers often code-switch between English, Kiswahili and Sheng, so the prompt tells Vinita to follow whichever language the caller mostly uses.
 
-Plan: make STT/TTS pluggable through config, and benchmark Sarvam vs. Soniox on real Hinglish and Punjabi call audio before committing.
-
-**Decision (2026-11-28): ElevenLabs for both STT and TTS** (product choice).
+**Speech: ElevenLabs for both STT and TTS** (product choice).
 
 | | Model | Languages | Pipecat class |
 |---|---|---|---|
-| STT | `scribe_v2_realtime` | en, hi, pa (auto-detect when the session has no language) | `ElevenLabsRealtimeSTTService` |
-| TTS (default) | `eleven_v4_turbo` | en, hi, pa | `ElevenLabsDialogueTTSService` (Text-to-Dialogue WebSocket) |
-| TTS (optional) | `eleven_flash_v2_5` | en, hi (**no Punjabi**) | `ElevenLabsTTSService` (multi-stream WebSocket) |
+| STT | `scribe_v2_realtime` | English, Kiswahili (`swa`); auto-detect when the session has no language | `ElevenLabsRealtimeSTTService` |
+| TTS (default) | `eleven_v4_turbo` | English, Kiswahili | `ElevenLabsDialogueTTSService` (Text-to-Dialogue WebSocket) |
+| TTS (optional) | `eleven_flash_v2_5` | English (**no Kiswahili**) | `ElevenLabsTTSService` (multi-stream WebSocket) |
 
-- The v2.5 flash/turbo models don't support Punjabi, and the v3/v4 models aren't served on the standard TTS WebSocket. So the agent picks the class from the model, and any Punjabi or unknown-language call uses `eleven_v4_turbo`, even when flash is configured (`pipeline/services.py`).
-- One voice is used for all languages: Vinita, `ELEVENLABS_VOICE_ID=c2o6EMV8s1tFM7gcj0mI` (chosen 2026-11-28). Check it on 8 kHz phone audio in Hindi and Punjabi.
+- The v2.5 flash/turbo models don't support Kiswahili, and the v3/v4 models aren't served on the standard TTS WebSocket. So the agent picks the class from the model, and any Kiswahili or unknown-language call uses `eleven_v4_turbo`, even when flash is configured (`pipeline/services.py`).
+- One voice for both languages: Vinita, `ELEVENLABS_VOICE_ID=c2o6EMV8s1tFM7gcj0mI` (chosen 2026-11-28). Check that it sounds natural in Kiswahili on 8 kHz phone audio.
 - Turn-taking stays on our Silero VAD (Scribe `commit_strategy=manual`).
-- To check: Punjabi accuracy on real calls, end-to-end latency with v4_turbo compared with flash, and ElevenLabs data residency and retention for DPDP.
+- To check: Kiswahili/Sheng accuracy on real calls, and end-to-end latency with v4_turbo.
 
-## 5. Compliance (India, DPDP Act 2023): to confirm with legal
+**Telephony (the backend owns it):**
+
+| Option | Kenya | Pipecat support | Notes |
+|---|---|---|---|
+| **Telnyx** | Kenyan DIDs on a SIP trunk, sold as "AI-ready" | ✅ serializer | Recommended first choice. Check the Kenya DID document requirements |
+| **Twilio** | Kenyan local numbers (about $16/month), regulatory bundle required | ✅ serializer | No two-way SMS in Kenya. Twilio has had carrier incidents with calls to Kenya |
+| Africa's Talking | The main Kenyan voice API | ❌ | XML-driven (`<Say>`, `<Play>`, `<Dial>`), with no raw-audio WebSocket found. Would need SIP → jambonz gateway (Pipecat has a jambonz serializer) |
+| Local SIP trunk (e.g. Safaricom) + jambonz | Local numbers, local routing | via jambonz | More operations work. An option if cost or number availability rules out the others |
+
+**Emergency numbers:** 999 and 112 (national, free on all networks). Vinita tells callers to use either, and transfers to the hospital's emergency desk. Nairobi also has ambulance lines (e.g. Kenya Red Cross E-Plus, toll-free 1514). The hospital may prefer to give its own ambulance number instead.
+
+## 5. Compliance (Kenya Data Protection Act 2019): to confirm with legal
 
 Practitioner guidance, not legal advice:
 
-- At call start, disclose that the call is handled by an AI assistant and may be recorded, and offer a way to decline or reach a human.
-- Ask for consent **per purpose**: recording for quality is separate from using recordings for model training. Never send recordings to train third-party models.
-- Recordings and transcripts containing health information need data minimisation, retention limits, an access audit, and erasure on request.
-- Don't use voice biometrics for identity (biometric data is high-sensitivity).
-- Prefer India-hosted processing (Sarvam, a self-hosted LiveKit worker).
+- **Health data is "sensitive personal data"** under the DPA 2019 (Part V, ss. 44–46). It needs stricter handling in collection, use, transfer and retention. The ODPC has a *Guidance Note on Processing of Health Data*, and the Digital Health Act 2023 also applies.
+- The hospital, and possibly us as a processor, must be **registered with the ODPC** as data controller/processor.
+- At call start, disclose that the call is handled by an AI assistant and may be recorded, and offer a way to decline or reach a human. Get consent per purpose: recording for quality is separate from model training. Never let recordings train third-party models.
+- **Cross-border transfer:** ElevenLabs and the LLM provider process audio and text outside Kenya. Sending sensitive data abroad needs a lawful basis and appropriate safeguards, and sources indicate it may need explicit consent and ODPC approval. **Confirm before go-live.** Ask ElevenLabs about zero-retention or data-residency options.
+- Data minimisation: the agent stores nothing itself. Transcripts go to the backend only if `SEND_TRANSCRIPTS=true` and the patient consented. Honour erasure requests via the backend.
+- Don't use voice biometrics for identity (biometric data is also sensitive).
+- Check the Kenya Information and Communications Act / Communications Authority rules on unsolicited calls before running outbound survey campaigns.
 
 ## 6. Backend gap analysis (what the voice agent needs from `backend`)
 
@@ -169,15 +175,16 @@ Design rules:
 - **Tools are thin.** All business rules (slot validity, double booking) live in the backend. The agent only orchestrates.
 - **One `BackendClient`**, swappable for `mock.py` in tests and local development.
 - **Prompts live in files** per language. Keep them out of the code.
-- **Evals are part of CI:** scripted caller conversations (happy path, reschedule, emergency, angry survey respondent, Punjabi caller) must pass before merge.
+- **Evals are part of CI:** scripted caller conversations (happy path, reschedule, emergency, angry survey respondent, Kiswahili caller) must pass before merge.
 
 ## 8. Open decisions
 
-1. Framework: LiveKit Agents (recommended) or Pipecat.
-2. Telephony carrier: Exotel / Plivo / Twilio / Telnyx, which depends on number availability and cost.
-3. Languages for v1: English + Hindi first, or Punjabi from day one?
-4. LLM: hosted (OpenAI / Anthropic / Gemini) or India-hosted (Sarvam).
+1. ~~Framework~~: **Pipecat** (decided).
+2. ~~Speech~~: **ElevenLabs** STT + TTS (decided). ~~Languages~~: **English + Kiswahili** (decided).
+3. Telephony carrier for Kenyan numbers: Telnyx (recommended) / Twilio / Africa's Talking via jambonz (backend team's call).
+4. LLM provider (OpenAI / Anthropic), and whether the cross-border transfer is acceptable under DPA 2019.
 5. The backend team needs to add the appointments, doctors/slots and feedback modules (§6).
+6. Emergency guidance: 999/112 only, or also the hospital's own ambulance number?
 
 ---
 
@@ -207,8 +214,17 @@ Design rules:
 - [Sarvam + Exotel integration](https://docs.sarvam.ai/api/integration/build-voice-agent-with-exotel.md)
 - [Exotel: supported languages & recommended stacks](https://docs.exotel.com/intelligent-voice-agents/voice-ai-supported-languages-and-recommended-stacks)
 - [Plivo: Pipecat + Sarvam + OpenAI](https://docs.plivo.com/docs/voice-agents/audio-streaming/integration-guides/pipecat/sarvam-openai)
-- [Soniox Punjabi](https://soniox.com/platform/punjabi)
+- (India-era, superseded) [Soniox Punjabi](https://soniox.com/platform/punjabi)
 - [Haptik: voice AI for Indian languages](https://www.haptik.ai/blog/voice-ai-agents-for-indian-languages)
 - [Exotel: call recording compliance in India](https://exotel.com/glossary/call-recording-compliance-in-india/)
 - [Caller.Digital: DPDP compliance checklist for voice AI](https://www.caller.digital/blog/dpdp-act-compliance-checklist-voice-ai-india)
 - [KPMG: DPDP impact on healthcare](https://kpmg.com/in/en/insights/2025/12/the-privacy-prescription-impact-of-dpdp-act-and-rules-in-healthcare-and-life-sciences-sector.html)
+- [Kenya emergency contacts (Standard Media)](https://www.standardmedia.co.ke/business/amp/national/article/2001432592/emergency-numbers-you-should-have-over-the-holiday)
+- [How to contact emergency services in Nairobi (HapaKenya, 2026)](https://hapakenya.com/2026/03/09/how-to-contact-emergency-services-in-nairobi-nationwide)
+- [Kenya Data Protection Act 2019 (ODPC)](https://www.odpc.go.ke/wp-content/uploads/2024/02/TheDataProtectionAct__No24of2019.pdf)
+- [ODPC Guidance Note on Processing of Health Data](https://www.odpc.go.ke/wp-content/uploads/2024/02/ODPC-Guidance-Note-on-Processing-of-Health-Data.pdf)
+- [PwC: consent as lawful basis under Kenya's DPA](https://www.pwc.com/ke/en/assets/pdf/consent-lawful-basis-under-kenyas-data-protection-act.pdf)
+- [Clyde & Co: health data protection in Kenya (2026)](https://www.clydeco.com/fr/insights/2026/03/health-data-protection-in-kenya-strategic-complian)
+- [Telnyx Kenya numbers](https://telnyx.com/phone-numbers/kenya) · [Telnyx Kenya DID requirements](https://support.telnyx.com/en/articles/5466736-kenya-did-requirements)
+- [Twilio Kenya voice guidelines](https://www.twilio.com/en-us/guidelines/ke/kenya--voice-guidelines---twilio) · [Twilio Kenya voice pricing](https://www.twilio.com/voice/pricing/ke)
+- [Africa's Talking Voice API](https://apis.io/apis/africastalking/africastalking-voice-api/)

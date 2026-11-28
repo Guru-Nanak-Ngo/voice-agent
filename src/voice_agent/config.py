@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     elevenlabs_api_key: SecretStr = SecretStr("")
     elevenlabs_voice_id: str = "c2o6EMV8s1tFM7gcj0mI"  # Vinita
     elevenlabs_stt_model: str = "scribe_v2_realtime"
-    # eleven_v4_turbo speaks en/hi/pa. eleven_flash_v2_5 is faster but en/hi only;
-    # Punjabi or unknown-language calls then fall back to eleven_v4_turbo.
+    # eleven_v4_turbo speaks English and Swahili. eleven_flash_v2_5 is faster but has no Swahili;
+    # Swahili or unknown-language calls then fall back to eleven_v4_turbo.
     elevenlabs_tts_model: str = "eleven_v4_turbo"
 
     llm_provider: Literal["openai", "anthropic"] = "openai"

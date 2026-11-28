@@ -36,19 +36,19 @@ The agent doesn't call these endpoints. They describe the backend side of the in
 | Provider incoming-call webhook | Match caller by phone → `POST {AGENT_URL}/v1/sessions` → respond with the provider stream instruction (see architecture.md) |
 | Provider status webhook | no-answer / busy / completed → update `calls` |
 | `POST /api/v1/voice/webhooks` | Receives agent events, see [webhooks.md](webhooks.md) |
-| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 IST, max 3 attempts. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
+| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 EAT (Africa/Nairobi), max 3 attempts. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
 | Config | `services.voice_agent.url`, `.api_key`, `.webhook_secret`, provider credentials |
 
 ## 3. Endpoints the agent calls
 
 ### Patients
 
-**GET `/api/v1/patients?phone=+919800000003`**: exact match on E.164 phone. A family can share one phone, so this can return several patients.
+**GET `/api/v1/patients?phone=+254712000003`**: exact match on E.164 phone. A family can share one phone, so this can return several patients.
 
 ```json
 "data": [
-  { "id": "01jdq5…", "name": "Gurpreet Kaur", "phone": "+919800000003", "date_of_birth": "1985-04-12",
-    "gender": "female", "preferred_language": "pa", "voice_calls_consent": true }
+  { "id": "01jdq5…", "name": "Amina Wanjiku", "phone": "+254712000003", "date_of_birth": "1985-04-12",
+    "gender": "female", "preferred_language": "sw", "voice_calls_consent": true }
 ]
 ```
 
@@ -62,7 +62,7 @@ The agent verifies identity by asking for date of birth (or full name when there
 | `phone` | required, E.164 |
 | `date_of_birth` | required, date |
 | `gender` | optional |
-| `preferred_language` | optional `en`\|`hi`\|`pa` |
+| `preferred_language` | optional `en`\|`sw` |
 | `source` | `voice_agent` |
 
 ### Doctors & availability
@@ -72,13 +72,13 @@ The agent verifies identity by asking for date of birth (or full name when there
 **GET `/api/v1/doctors?department_id=&search=`**
 
 ```json
-"data": [ { "id": "01jd…", "name": "Dr. Asha Kaur", "department": { "id": "01jd…", "name": "General Medicine" }, "languages": ["en","hi","pa"] } ]
+"data": [ { "id": "01jd…", "name": "Dr. Asha Kaur", "department": { "id": "01jd…", "name": "General Medicine" }, "languages": ["en","sw"] } ]
 ```
 
 **GET `/api/v1/doctors/{id}/slots?from=2026-12-01&to=2026-12-03`**: free slots only.
 
 ```json
-"data": [ { "start_at": "2026-12-02T10:30:00+05:30", "end_at": "2026-12-02T10:45:00+05:30" } ]
+"data": [ { "start_at": "2026-12-02T10:30:00+03:00", "end_at": "2026-12-02T10:45:00+03:00" } ]
 ```
 
 ### Appointments
@@ -109,11 +109,11 @@ Appointment object (used by every appointment endpoint):
 ```json
 {
   "id": "01jdr5…",
-  "patient": { "id": "01jdq5…", "name": "Gurpreet Kaur" },
+  "patient": { "id": "01jdq5…", "name": "Amina Wanjiku" },
   "doctor": { "id": "01jd…", "name": "Dr. Asha Kaur" },
   "department": { "id": "01jd…", "name": "General Medicine" },
-  "start_at": "2026-12-02T10:30:00+05:30",
-  "end_at": "2026-12-02T10:45:00+05:30",
+  "start_at": "2026-12-02T10:30:00+03:00",
+  "end_at": "2026-12-02T10:45:00+03:00",
   "status": "booked",
   "source": "voice_agent",
   "reason": "Follow-up for fever"
@@ -144,11 +144,17 @@ Appointment object (used by every appointment endpoint):
 | `health_concern` | bool | patient says condition is worse / not improving |
 | `channel` | string | `voice` |
 | `call_id` | string \| null | |
-| `language` | string | `en`\|`hi`\|`pa` |
+| `language` | string | `en`\|`sw` |
 
 **201** → `{ "id": "01jdr6…", … }`. The backend may also escalate on its own rules. The agent additionally sends `escalation.raised` for ratings ≤ 2, complaints and health concerns.
 
-## 4. Error handling the agent relies on
+## 4. Kenya locale (please check on the backend side)
+
+- Patient phone numbers must be stored as E.164 `+254…`. Today the backend demo data (`DemoUserSeeder`) and docs use Indian `+91…` numbers. Kenyan test numbers would exercise the real format (`+2547XXXXXXXX` / `+2541XXXXXXXX`).
+- `config/app.php` uses timezone `UTC`, which is fine for storage. Slot times in API responses should carry the offset (`+03:00`), or the agent will read times out wrongly.
+- Calling hours, survey timing and "today" are Africa/Nairobi (EAT, UTC+3, no daylight saving).
+
+## 5. Error handling the agent relies on
 
 - `409` for slot conflicts (hold or book) → the agent offers the next free slot.
 - `422` → the agent re-asks the specific field.

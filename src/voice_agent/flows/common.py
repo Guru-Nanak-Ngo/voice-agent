@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pipecat.flows import FlowArgs, FlowManager, FlowsFunctionSchema, NodeConfig
 
@@ -12,7 +13,8 @@ from voice_agent.sessions.models import Outcome
 
 Handler = Callable[[FlowArgs, FlowManager], Awaitable[tuple[Any, NodeConfig | None]]]
 
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi (हिंदी)", "pa": "Punjabi (ਪੰਜਾਬੀ, Gurmukhi)"}
+LANGUAGE_NAMES = {"en": "English", "sw": "Kiswahili"}
+NAIROBI = ZoneInfo("Africa/Nairobi")
 
 
 def ctx_of(fm: FlowManager) -> CallContext:
@@ -36,14 +38,14 @@ def task(text: str) -> list[dict]:
 
 
 def role_message(ctx: CallContext, purpose_prompt: str) -> str:
-    today = datetime.now().astimezone().strftime("%A %d %B %Y")
+    today = datetime.now(NAIROBI).strftime("%A %d %B %Y")
     return (
         f"You are {ctx.agent_name}, the voice assistant of Guru Nanak Hospital, speaking with a patient on the phone. "
         f"If asked your name, say {ctx.agent_name}. You are an AI assistant, not a human: say so if asked. "
-        "In Hindi and Punjabi use feminine first-person grammar (e.g. 'main bata rahi hoon', 'ਮੈਂ ਦੱਸ ਰਹੀ ਹਾਂ'). "
-        f"Today is {today} (India Standard Time). "
-        f"Speak {LANGUAGE_NAMES.get(ctx.lang, 'English')}; if the caller clearly prefers another of "
-        "English, Hindi or Punjabi, switch to it. Keep every reply to one or two short spoken sentences: "
+        f"Today is {today} (East Africa Time; the hospital is in Nairobi, Kenya). "
+        f"Speak {LANGUAGE_NAMES.get(ctx.lang, 'English')}. Callers may mix English and Kiswahili (or Sheng); "
+        "answer in whichever of English or Kiswahili they mostly use, and switch if they ask. Use standard, "
+        "polite Kiswahili. Say phone numbers digit by digit. Keep every reply to one or two short spoken sentences: "
         "no lists, no markdown, no emojis. Say dates and times naturally. Never give medical advice or "
         "diagnoses. Never claim something is booked or saved unless a function result confirmed it. "
         "If the caller asks for a human, call transfer_to_human. If the caller describes an emergency "

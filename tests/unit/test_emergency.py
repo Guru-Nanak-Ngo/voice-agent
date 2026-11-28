@@ -8,9 +8,10 @@ from voice_agent.safety.emergency import detect_emergency
     [
         "My father has chest pain since morning",
         "she CAN'T BREATHE properly",
-        "mujhe seene mein dard ho raha hai",
-        "उसे सांस नहीं आ रही",
-        "ਮੇਰੀ ਮਾਂ ਬੇਹੋਸ਼ ਹੋ ਗਈ",
+        "Nina maumivu ya kifua tangu asubuhi",
+        "mama yangu amezimia",
+        "mtoto ana degedege",
+        "Baba hawezi kupumua vizuri",
     ],
 )
 def test_detects_red_flags(text):
@@ -22,7 +23,8 @@ def test_detects_red_flags(text):
     [
         "I want to book an appointment with the skin doctor",
         "Tuesday morning fits my schedule",
-        "मुझे अपॉइंटमेंट बुक करनी है",
+        "Nataka kupanga miadi na daktari wa ngozi",
+        "Habari, naomba kubadilisha appointment yangu",
     ],
 )
 def test_ignores_routine_requests(text):

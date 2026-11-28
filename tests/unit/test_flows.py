@@ -21,7 +21,7 @@ async def test_booking_happy_path_books_through_backend():
     assert node["name"] == "verify" and "Guru Nanak" in node["role_message"]
 
     _, node = await booking._verify({"date_of_birth": "1985-04-12"}, fm)
-    assert node["name"] == "intent" and ctx.patient.name == "Gurpreet Kaur"
+    assert node["name"] == "intent" and ctx.patient.name == "Amina Wanjiku"
     _, node = await booking._intent({"intent": "book"}, fm)
     assert node["name"] == "doctor"
     result, _ = await booking._find_doctors({"query": "skin"}, fm)
@@ -56,11 +56,11 @@ async def test_wrong_dob_twice_transfers_to_reception():
 
 
 async def test_unknown_caller_is_registered():
-    ctx = _ctx(patient_phone="+919811112222")
+    ctx = _ctx(patient_phone="+254722111222")
     fm = FakeFlowManager(ctx)
     node = await booking.create_booking_flow(ctx)
     assert node["name"] == "register"
-    _, node = await booking._register({"name": "Simran Gill", "date_of_birth": "2001-07-09"}, fm)
+    _, node = await booking._register({"name": "Kevin Mwangi", "date_of_birth": "2001-07-09"}, fm)
     assert node["name"] == "intent" and ctx.session.patient_id == ctx.patient.id
 
 
@@ -110,9 +110,9 @@ async def test_transfer_handles_no_staff_available():
 
 async def test_emergency_requests_transfer_and_ends():
     events = RecordingEvents()
-    ctx = _ctx(events=events, language="pa")
+    ctx = _ctx(events=events, language="sw")
     _, node = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
-    assert events.sent[0][1]["reason"] == "emergency" and "112" in node["task_messages"][0]["content"]
+    assert events.sent[0][1]["reason"] == "emergency" and "piga 999 au 112" in node["task_messages"][0]["content"]
     assert ctx.outcome is Outcome.TRANSFERRED
 
 
@@ -125,3 +125,11 @@ async def test_agent_introduces_herself_as_vinita():
     sctx = _ctx("survey")
     appt = await sctx.backend.get_appointment(DEMO_SURVEY_APPOINTMENT_ID)
     assert "you are Vinita" in survey.create_survey_flow(sctx, appt)["task_messages"][0]["content"]
+
+
+def test_prompt_is_localised_for_kenya():
+    from voice_agent.flows.common import role_message
+
+    prompt = role_message(_ctx(language="sw"), "")
+    assert "Speak Kiswahili" in prompt and "East Africa Time" in prompt and "Nairobi, Kenya" in prompt
+    assert "Hindi" not in prompt and "India" not in prompt

@@ -32,8 +32,7 @@ class Provider(StrEnum):
 
 class Language(StrEnum):
     EN = "en"
-    HI = "hi"
-    PA = "pa"
+    SW = "sw"  # Kiswahili
 
 
 class SessionStatus(StrEnum):

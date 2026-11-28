@@ -49,16 +49,16 @@ async def test_http_backend_sends_conventions_and_parses_envelope():
                 "message": "OK",
                 "meta": {},
                 "errors": None,
-                "data": [{"id": "01jdq5w8m3x1y7z2k9p4r6t0vb", "name": "Gurpreet Kaur", "phone": "+919800000003"}],
+                "data": [{"id": "01jdq5w8m3x1y7z2k9p4r6t0vb", "name": "Amina Wanjiku", "phone": "+254712000003"}],
             },
         )
     )
     async with httpx.AsyncClient() as client:
         hms = HttpBackend(client, base_url="http://hms.test/", token="tok", request_id="vs_abc12345")
-        patients = await hms.find_patients_by_phone("+919800000003")
-    assert patients[0].name == "Gurpreet Kaur"
+        patients = await hms.find_patients_by_phone("+254712000003")
+    assert patients[0].name == "Amina Wanjiku"
     req = route.calls.last.request
-    assert req.url.params["phone"] == "+919800000003"
+    assert req.url.params["phone"] == "+254712000003"
     assert req.headers["Authorization"] == "Bearer tok"
     assert req.headers["X-Request-Id"] == "vs_abc12345"
     assert req.headers["Accept"] == "application/json"

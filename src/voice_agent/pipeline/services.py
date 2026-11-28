@@ -8,14 +8,13 @@ from voice_agent.sessions.models import Language
 
 PIPECAT_LANGUAGE = {
     Language.EN: PipecatLanguage.EN,
-    Language.HI: PipecatLanguage.HI,
-    Language.PA: PipecatLanguage.PA,
+    Language.SW: PipecatLanguage.SW,
 }
 
 # ElevenLabs model families. v3/v4 are served by the Text-to-Dialogue WebSocket
 # (ElevenLabsDialogueTTSService); v2.x by the multi-stream WebSocket (ElevenLabsTTSService).
 DIALOGUE_MODEL_PREFIXES = ("eleven_v3", "eleven_v4")
-# v2.x models (flash/turbo) cannot speak Punjabi; v3/v4 can.
+# v2.x models (flash/turbo) cannot speak Swahili; v3/v4 can.
 FALLBACK_TTS_MODEL = "eleven_v4_turbo"
 
 
@@ -27,11 +26,11 @@ def _given(**kw):
 def tts_model_for(settings: Settings, language: Language | None) -> str:
     """Pick the TTS model: the configured one, unless it cannot speak this call's language.
 
-    Unknown language counts as "might be Punjabi" because the caller can switch mid-call.
+    Unknown language counts as "might be Swahili" because the caller can switch mid-call.
     """
     model = settings.elevenlabs_tts_model
-    if not model.startswith(DIALOGUE_MODEL_PREFIXES) and language in (Language.PA, None):
-        logger.info(f"TTS model {model} has no Punjabi; using {FALLBACK_TTS_MODEL} for this call")
+    if not model.startswith(DIALOGUE_MODEL_PREFIXES) and language in (Language.SW, None):
+        logger.info(f"TTS model {model} has no Swahili; using {FALLBACK_TTS_MODEL} for this call")
         return FALLBACK_TTS_MODEL
     return model
 
@@ -39,7 +38,7 @@ def tts_model_for(settings: Settings, language: Language | None) -> str:
 def build_stt(settings: Settings, language: Language | None):
     from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
 
-    # Scribe v2 Realtime: English, Hindi, Punjabi. Unknown language → auto-detect per utterance.
+    # Scribe v2 Realtime: English, Swahili. Unknown language → auto-detect per utterance.
     # Commit strategy stays MANUAL so turns follow our Silero VAD.
     return ElevenLabsRealtimeSTTService(
         api_key=settings.elevenlabs_api_key.get_secret_value(),

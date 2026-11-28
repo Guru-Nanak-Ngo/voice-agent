@@ -46,21 +46,21 @@ Call this from the provider's incoming-call webhook (inbound), or right before a
 |---|---|---|---|
 | `purpose` | string | required, `booking` \| `survey` | `booking` |
 | `direction` | string | required, `inbound` \| `outbound` | `inbound` |
-| `provider` | string | required, `exotel` \| `twilio` \| `plivo` \| `telnyx` | `exotel` |
+| `provider` | string | required, `telnyx` \| `twilio` \| `plivo` \| `exotel` | `telnyx` |
 | `call_id` | string | required. The backend's `calls` row ULID. Echoed in every webhook | `01jdr0b7c9k2m4n6p8q0s2t4v6` |
-| `patient_phone` | string | required, E.164 | `+919800000003` |
+| `patient_phone` | string | required, E.164 | `+254712000003` |
 | `patient_id` | string \| null | ULID if the backend already matched the caller | `01jdq5w8m3x1y7z2k9p4r6t0vb` |
 | `appointment_id` | string \| null | **required when `purpose=survey`** | `01jdr…` |
-| `language` | string \| null | `en` \| `hi` \| `pa`. `null` lets the agent ask and detect the language | `hi` |
-| `context` | object | optional, ≤ 4 KB. Extra hints, e.g. `{"patient_name":"Gurpreet Kaur","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}` | |
+| `language` | string \| null | `en` \| `sw` (Kiswahili). `null` lets the agent ask and detect the language | `sw` |
+| `context` | object | optional, ≤ 4 KB. Extra hints, e.g. `{"patient_name":"Amina Wanjiku","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}` | |
 
 ```bash
 curl -X POST http://localhost:8100/v1/sessions \
   -H "Authorization: Bearer $AGENT_API_KEY" -H "Content-Type: application/json" -H "Accept: application/json" \
-  -d '{"purpose":"survey","direction":"outbound","provider":"exotel","call_id":"01jdr0b7c9k2m4n6p8q0s2t4v6",
-       "patient_phone":"+919800000003","patient_id":"01jdq5w8m3x1y7z2k9p4r6t0vb",
-       "appointment_id":"01jdr1aaaaaaaaaaaaaaaaaaaa","language":"pa",
-       "context":{"patient_name":"Gurpreet Kaur","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}}'
+  -d '{"purpose":"survey","direction":"outbound","provider":"telnyx","call_id":"01jdr0b7c9k2m4n6p8q0s2t4v6",
+       "patient_phone":"+254712000003","patient_id":"01jdq5w8m3x1y7z2k9p4r6t0vb",
+       "appointment_id":"01jdr1aaaaaaaaaaaaaaaaaaaa","language":"sw",
+       "context":{"patient_name":"Amina Wanjiku","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}}'
 ```
 
 **201 Created**
@@ -99,7 +99,7 @@ Give `stream_url` to the provider unchanged. The token is single-use and expires
     "purpose": "survey",
     "status": "ended",
     "outcome": "completed",
-    "language": "pa",
+    "language": "sw",
     "created_at": "2026-11-28T20:00:00+00:00",
     "connected_at": "2026-11-28T20:00:09+00:00",
     "ended_at": "2026-11-28T20:02:41+00:00"
@@ -125,7 +125,7 @@ Use it when the backend needs to end the conversation, for example an admin canc
 
 ## WS `/v1/media/{session_id}?token=…` (provider only)
 
-The provider's media-stream WebSocket (Twilio Media Streams, Exotel Voicebot, Plivo Audio Stream, Telnyx). The backend never calls this directly. It only hands the URL to the provider.
+The provider's media-stream WebSocket (Telnyx media streaming, Twilio Media Streams, Plivo Audio Stream, Exotel Voicebot). The backend never calls this directly. It only hands the URL to the provider.
 
 - Wrong or expired token, unknown session, or a detected provider that differs from the session's `provider` → socket closed with code `4401` / `4404` / `4409`.
 - The agent runs one Pipecat pipeline per connection: provider serializer → VAD → STT → LLM (Pipecat Flows) → TTS → provider serializer.

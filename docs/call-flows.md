@@ -4,10 +4,10 @@ Status: **Draft** · Implemented with Pipecat Flows in `src/voice_agent/flows/`
 
 Both flows share global rules:
 
-- **Persona:** the agent is **Vinita** (`AGENT_NAME`), using ElevenLabs voice `c2o6EMV8s1tFM7gcj0mI` (`ELEVENLABS_VOICE_ID`). She uses feminine first-person grammar in Hindi and Punjabi, and says she is an AI assistant whenever asked.
+- **Persona:** the agent is **Vinita** (`AGENT_NAME`), using ElevenLabs voice `c2o6EMV8s1tFM7gcj0mI` (`ELEVENLABS_VOICE_ID`). She speaks English and Kiswahili, and says she is an AI assistant whenever asked.
 - **Opening disclosure (every call):** "Namaste, I'm Vinita, Guru Nanak Hospital's automated assistant. This call may be recorded for quality." The caller can say "human" at any time.
-- **Emergency guard (every turn):** red-flag words (chest pain, can't breathe, heavy bleeding, unconscious, stroke, suicide…, in en/hi/pa) → advise calling **112** / coming to emergency, send `transfer.requested` (reason `emergency`), stop the flow.
-- **Language:** use `session.language`, else ask "English, हिंदी, ਪੰਜਾਬੀ?" and switch STT/TTS language.
+- **Emergency guard (every turn):** red-flag words (chest pain, can't breathe, heavy bleeding, unconscious, stroke, suicide…, in English and Kiswahili) → advise calling **999 or 112** (Kenya) / coming to emergency, send `transfer.requested` (reason `emergency`), stop the flow.
+- **Language:** use `session.language`, else ask "English or Kiswahili?" and switch language. Callers often mix the two (and Sheng); Vinita follows the language they mostly use.
 - **Never confirm what the backend has not confirmed.** Read back the details, and get a "yes" before every write.
 
 ## Booking flow (inbound)
@@ -44,7 +44,7 @@ overall (1–5) ─► doctor (1–5) ─► waiting time (1–5) ─► cleanli
 ─► health check ("are you feeling better?") ─► save ─► thank you ─► end (completed)
 ```
 
-- The patient may answer in words ("very good" → 5, "theek tha" → 3). The LLM maps it, and the agent repeats the score back when it is unclear.
+- The patient may answer in words ("very good" / "nzuri sana" → 5, "sawa" → 3). The LLM maps it, and the agent repeats the score back when it is unclear.
 - "Skip" or "don't know" → `null` for optional ratings. `overall_rating` is required: ask once more, then record 3 if the patient insists on neutral.
 - After `save` (`POST /appointments/{id}/feedback`):
   - overall ≤ 2, or any complaint in the comment → `escalation.raised` (`low_rating` / `complaint`)
