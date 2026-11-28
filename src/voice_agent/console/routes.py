@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from voice_agent.api.envelope import ApiError, ok
 from voice_agent.api.routes import Auth
+from voice_agent.backend.client import BackendError
 from voice_agent.backend.mock import DEMO_PATIENT_PHONE, DEMO_SURVEY_APPOINTMENT_ID
 from voice_agent.sessions.models import ULID_PATTERN, CallRequest, Direction, Language, Purpose
 from voice_agent.sessions.store import CapacityError
@@ -99,3 +100,29 @@ async def browser_call(request: Request, body: BrowserCallRequest):
     except CapacityError as exc:
         raise ApiError(429, "Vinita is on the maximum number of calls.") from exc
     return ok({"session_id": session.id, "sdp": answer, "type": "answer"}, "Connected to Vinita.")
+
+
+@router.get("/v1/console/appointments", dependencies=[Auth])
+async def survey_candidates(request: Request, days: int = 14):
+    """Recently completed visits for the console's post-visit survey dropdown (newest first)."""
+    st = request.app.state
+    if not _enabled(request):
+        raise ApiError(404, "The console is disabled.")
+    try:
+        visits = await st.backend_for("console-survey-list").recent_completed_appointments(days=max(1, min(days, 60)))
+    except BackendError as exc:
+        raise ApiError(502, f"Could not load appointments from the HMS: {exc.message}") from exc
+    return ok(
+        [
+            {
+                "id": a.id,
+                "reference": a.reference,
+                "patient_name": a.patient_name,
+                "patient_phone": normalize_ke_mobile(a.patient_phone),
+                "with": a.doctor_label,
+                "department": a.department.name if a.department else None,
+                "start_at": a.start_at.isoformat(),
+            }
+            for a in visits
+        ]
+    )

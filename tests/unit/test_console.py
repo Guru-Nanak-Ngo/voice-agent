@@ -168,3 +168,16 @@ async def test_audio_levels_are_ephemeral_and_per_80ms_of_audio():
     levels = [q.get_nowait() for _ in range(q.qsize())]
     assert [(e["side"], e["level"] > 0.3) for e in levels] == [("caller", True), ("caller", True), ("agent", False)]
     assert bus.history() == []  # never stored
+
+
+def test_survey_dropdown_lists_recent_completed_visits(settings, webhooks):
+    settings.console_enabled = True
+    with _client(settings) as c:
+        assert c.get("/v1/console/appointments").status_code == 401
+        r = c.get("/v1/console/appointments", headers=AUTH)
+    visits = r.json()["data"]
+    assert r.status_code == 200 and len(visits) == 3
+    first = visits[0]
+    assert first["reference"].startswith("APT-") and first["patient_name"] == "Amina Wanjiku"
+    assert first["patient_phone"] == "+254712000003" and first["with"] == "Dr. Asha Kaur"
+    assert visits == sorted(visits, key=lambda v: v["start_at"], reverse=True)

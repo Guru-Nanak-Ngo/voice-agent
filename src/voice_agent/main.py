@@ -76,6 +76,7 @@ def create_app(
                 "appointment_ids": session.appointment_ids,
                 "feedback_id": session.feedback_id,
                 "summary": session.summary,
+                "survey": session.survey,
             }
             if settings.send_transcripts:
                 data["transcript"] = [

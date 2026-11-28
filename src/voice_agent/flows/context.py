@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from voice_agent.backend.client import HmsBackend
-from voice_agent.backend.models import Appointment, Doctor, Hold, Patient, Slot
+from voice_agent.backend.models import Appointment, Department, Patient, Practitioner, Slot
 from voice_agent.events.webhooks import WebhookSender
 from voice_agent.sessions.models import CallSession, Language, Outcome
 
@@ -30,10 +30,11 @@ class CallContext:
     candidates: list[Patient] = field(default_factory=list)
     verify_attempts: int = 0
     intent: str | None = None  # book | reschedule | cancel
-    doctor: Doctor | None = None
+    doctor: Practitioner | None = None  # a specific doctor...
+    department: Department | None = None  # ...or any doctor in this department
+    visit_reason: str | None = None
     offered_slots: list[Slot] = field(default_factory=list)
-    hold: Hold | None = None
-    hold_start: datetime | None = None
+    chosen_start: datetime | None = None  # the slot the caller picked (booked on their 'yes')
     upcoming: list[Appointment] = field(default_factory=list)
     selected: Appointment | None = None
     survey: SurveyAnswers = field(default_factory=SurveyAnswers)

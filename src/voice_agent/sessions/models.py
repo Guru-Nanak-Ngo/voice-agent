@@ -135,6 +135,7 @@ class CallSession:
     patient_id: str | None = None
     appointment_ids: list[str] = field(default_factory=list)
     feedback_id: str | None = None
+    survey: dict | None = None  # survey answers, sent with session.ended
     summary: str | None = None
     transcript: list[TranscriptLine] = field(default_factory=list)
     hangup_requested: asyncio.Event = field(default_factory=asyncio.Event)

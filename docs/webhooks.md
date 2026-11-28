@@ -83,6 +83,7 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
   "patient_id": "01jdq5…",
   "appointment_ids": ["01jdr5…"],
   "feedback_id": null,
+  "survey": null,
   "summary": "Booked follow-up with Dr. Asha Kaur on 2 Dec 10:30 EAT.",
   "transcript": [
     { "role": "agent", "text": "Namaste, I'm Vinita, Guru Nanak Hospital's automated assistant…", "at": "2026-11-28T20:00:10+00:00" },
@@ -102,6 +103,8 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 | `busy` | Outbound: the line was busy (486/600) |
 | `not_connected` | The call never got as far as a conversation within the connect timeout |
 | `failed` | Agent error (STT/LLM/backend unavailable). The caller was told to call back |
+
+`survey` holds the post-visit survey answers when the call was a survey (`overall_rating`, `doctor_rating`, `wait_time_rating`, `cleanliness_rating`, `comment`, `health_concern`, `language`, `call_id`). Store them on the appointment: it's how they reach the backend until `POST /appointments/{id}/feedback` exists.
 
 `transcript` is included only when `SEND_TRANSCRIPTS=true`. Phone numbers and other identifiers spoken by the patient are masked. Store it only if the patient consented (see research.md §5).
 

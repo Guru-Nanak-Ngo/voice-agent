@@ -1,7 +1,8 @@
 """Drive flow handlers directly (no audio, no LLM) against the mock backend."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
+from voice_agent.backend.client import nairobi_today
 from voice_agent.backend.mock import DEMO_SURVEY_APPOINTMENT_ID, MockBackend
 from voice_agent.flows import booking, survey
 from voice_agent.flows.common import report_emergency, transfer_to_human
@@ -27,27 +28,68 @@ async def test_booking_happy_path_books_through_backend():
     assert node["name"] == "verify" and "Guru Nanak" in node["role_message"]
 
     _, node = await booking._verify({"date_of_birth": "1985-04-12"}, fm)
-    assert node["name"] == "intent" and ctx.patient.name == "Amina Wanjiku"
+    assert node["name"] == "intent" and ctx.patient.full_name == "Amina Wanjiku"
     _, node = await booking._intent({"intent": "book"}, fm)
     assert node["name"] == "doctor"
-    result, _ = await booking._find_doctors({"query": "skin"}, fm)
-    assert result["doctors"] == []  # no doctor named 'skin' → departments offered
-    result, _ = await booking._find_doctors({"query": "Dermatology"}, fm)
-    doctor_id = result["doctors"][0]["doctor_id"]
-    _, node = await booking._select_doctor({"doctor_id": doctor_id, "visit_reason": "rash"}, fm)
-    assert node["name"] == "slots"
+    result, _ = await booking._find_doctors({"query": "children"}, fm)
+    assert {"department": "paediatrics", "name": "Paediatrics"} in result["clinics"]
+    result, _ = await booking._find_doctors({"query": "dental"}, fm)
+    assert result["doctors"][0]["name"] == "Dr. Harpreet Singh"
+    _, node = await booking._select_clinic({"department": "general-opd", "visit_reason": "fever"}, fm)
+    assert node["name"] == "slots" and ctx.doctor is None and ctx.department.slug == "general-opd"
 
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    tomorrow = (nairobi_today() + timedelta(days=1)).isoformat()
     result, _ = await booking._find_slots({"preferred_date": tomorrow, "part_of_day": "morning"}, fm)
-    assert 1 <= len(result["slots"]) <= booking.MAX_SLOTS_OFFERED
+    assert 1 <= len(result["slots"]) <= booking.MAX_SLOTS_OFFERED and "General OPD" in result["with"]
     assert "saa" in result["slots"][0]["say"]["sw"]
-    result, node = await booking._hold_slot({"start_at": result["slots"][0]["start_at"]}, fm)
-    assert result["held"] and node["name"] == "confirm"
+    bad, node = await booking._choose_slot({"start_at": "2031-01-01T08:00:00+03:00"}, fm)
+    assert bad["ok"] is False and node is None  # can't book a time that wasn't offered
+    result, node = await booking._choose_slot({"start_at": result["slots"][0]["start_at"]}, fm)
+    assert result["ok"] and node["name"] == "confirm"
     result, node = await booking._confirm({"confirmed": True}, fm)
-    assert result["booked"] and node["name"] == "anything_else"
+    assert result["done"] and result["status"] == "pending" and result["reference"].startswith("APT-")
+    assert result["say_reference"].startswith("A P T, ") and node["name"] == "anything_else"
+    assert "will confirm" in node["task_messages"][0]["content"]  # pending: don't claim it's confirmed
     assert ctx.outcome is Outcome.COMPLETED
     booked = ctx.backend.appointments[ctx.session.appointment_ids[0]]
-    assert booked.reason == "rash" and booked.source == "voice_agent"
+    assert booked.reason == "fever" and booked.status == "pending"
+
+
+async def test_taken_slot_sends_vinita_back_to_offer_other_times():
+    from voice_agent.backend import SlotUnavailable
+
+    ctx = _ctx()
+    fm = FakeFlowManager(ctx)
+    await booking.create_booking_flow(ctx)
+    await booking._verify({"date_of_birth": "1985-04-12"}, fm)
+    await booking._intent({"intent": "book"}, fm)
+    await booking._select_clinic({"department": "general-opd"}, fm)
+    slots, _ = await booking._find_slots({"preferred_date": (nairobi_today() + timedelta(days=1)).isoformat()}, fm)
+    await booking._choose_slot({"start_at": slots["slots"][0]["start_at"]}, fm)
+
+    async def taken(**kw):
+        raise SlotUnavailable(409, "This time slot is no longer available. Please choose another time.")
+
+    ctx.backend.book_appointment = taken
+    result, node = await booking._confirm({"confirmed": True}, fm)
+    assert result["booked"] is False and node["name"] == "slots" and "Offer other times" in result["message"]
+
+
+async def test_cancel_requires_and_sends_a_reason():
+    ctx = _ctx()
+    fm = FakeFlowManager(ctx)
+    await booking.create_booking_flow(ctx)
+    await booking._verify({"date_of_birth": "1985-04-12"}, fm)
+    await booking._intent({"intent": "book"}, fm)
+    await booking._select_clinic({"department": "general-opd"}, fm)
+    slots, _ = await booking._find_slots({"preferred_date": (nairobi_today() + timedelta(days=1)).isoformat()}, fm)
+    await booking._choose_slot({"start_at": slots["slots"][0]["start_at"]}, fm)
+    booked, _ = await booking._confirm({"confirmed": True}, fm)
+    result, node = await booking._intent({"intent": "cancel"}, fm)
+    assert result["upcoming"][0]["reference"] == booked["reference"] and node["name"] == "pick"
+    await booking._pick({"appointment_id": result["upcoming"][0]["appointment_id"]}, fm)
+    result, _ = await booking._cancel({"confirmed": True}, fm)  # caller gave no reason: a default is sent
+    assert result["cancelled"] and ctx.backend.appointments[ctx.selected.id].status == "cancelled"
 
 
 async def test_wrong_dob_twice_transfers_to_reception():
@@ -63,12 +105,15 @@ async def test_wrong_dob_twice_transfers_to_reception():
 
 
 async def test_unknown_caller_is_registered():
-    ctx = _ctx(patient_phone="+254722111222")
+    ctx = _ctx(patient_phone="+254799000111")  # not a known patient
     fm = FakeFlowManager(ctx)
     node = await booking.create_booking_flow(ctx)
     assert node["name"] == "register"
-    _, node = await booking._register({"name": "Kevin Mwangi", "date_of_birth": "2001-07-09"}, fm)
+    r, node = await booking._register({"first_name": "Kevin", "date_of_birth": "2001-07-09"}, fm)
+    assert r["registered"] is False and node is None  # the hospital needs both names
+    _, node = await booking._register({"first_name": "Kevin", "last_name": "Mwangi", "date_of_birth": "2001-07-09"}, fm)
     assert node["name"] == "intent" and ctx.session.patient_id == ctx.patient.id
+    assert ctx.patient.registration_status == "provisional"
 
 
 async def test_survey_low_rating_saves_and_escalates():
@@ -172,3 +217,22 @@ async def test_answer_functions_wait_for_the_caller():
 async def test_choose_intent_without_an_intent_asks_instead_of_crashing():
     result, node = await booking._intent({}, FakeFlowManager(_ctx()))
     assert node is None and "book, reschedule or cancel" in result["error"]
+
+
+async def test_survey_completes_when_backend_has_no_feedback_endpoint():
+    from voice_agent.backend import FeedbackUnsupported
+
+    ctx = _ctx("survey")
+    fm = FakeFlowManager(ctx)
+
+    async def unsupported(*a, **k):
+        raise FeedbackUnsupported(404, "Resource not found.")
+
+    ctx.backend.submit_feedback = unsupported
+    await survey._consent({"agree": True}, fm)
+    await survey._overall({"rating": 5}, fm)
+    await survey._details({"doctor_rating": 5, "wait_time_rating": 4, "cleanliness_rating": 5}, fm)
+    await survey._comment({"comment": "Very kind nurses", "is_complaint": False}, fm)
+    result, node = await survey._health({"feeling_better": True}, fm)
+    assert result["saved"] and ctx.outcome is Outcome.COMPLETED and ctx.session.feedback_id is None
+    assert ctx.session.survey["overall_rating"] == 5 and ctx.session.survey["comment"] == "Very kind nurses"

@@ -1,159 +1,80 @@
-# What the voice agent needs from the backend
+# What the voice agent uses from the backend, and what is still missing
 
-Status: **Proposed**, for the backend team · Checked against `backend@dd3c4fd` (the backend now has patients, scheduling, appointments, fees and M-Pesa; the agent client still has to be aligned with them)
+Status: **Agreed endpoints in use**, plus a **short list of asks** for the backend team · Checked against `backend@600859a`
 
-Today the backend has auth, users, roles/permissions and audit logs. `config/rbac.php` already defines `appointments.*` and `patients.*` permissions, but **none of the endpoints below exist yet.** Until they do, the agent runs against an in-memory mock with the same shapes (`src/voice_agent/backend/mock.py`), so the field names below are what the agent already codes against. If you change one, update this doc in the same PR.
-
-All endpoints follow `backend/docs/README.md`: `/api/v1`, envelope, ULIDs, pagination, `X-Request-Id`.
+Vinita now calls the backend's **real** patient, scheduling and appointment endpoints (`src/voice_agent/backend/client.py`). They follow `backend/docs/README.md`: `/api/v1`, the envelope, ULIDs, and `X-Request-Id` = the agent's call session id, so one call's actions appear together in `GET /api/v1/audit-logs?request_id=<session_id>`. The in-memory stand-in (`backend/mock.py`, `BACKEND_MODE=mock`) behaves the same way, for tests and local work.
 
 ---
 
-## 1. Service account & role
+## 1. Endpoints Vinita uses (no change needed)
 
-| Item | Proposal |
-|---|---|
-| Role | New `voice_agent` role in `config/rbac.php` (label "Voice Agent (service)") |
-| User | `voice.agent@gurunanak.test`, created by `RolePermissionSeeder`/`DemoUserSeeder`, role `voice_agent` |
-| Token | Sanctum token with `device_name: "voice-agent"`. **Needs no expiry or a long one.** `SANCTUM_EXPIRATION` defaults to 7 days, so either issue this token with an explicit far `expires_at`, or add an artisan command `voice-agent:token` that rotates it |
-| Audit | Every agent action is then audited with actor = Voice Agent. `X-Request-Id` = agent session id |
+| Vinita does | Endpoint | Fields she relies on |
+|---|---|---|
+| Identify the caller | `GET /patients?q=0712345678&per_page=20` | Keeps only exact phone matches (stored `2547…`). A family can share a phone, so she then confirms date of birth or name |
+| Register a new caller | `POST /patients` {first_name, last_name, phone, date_of_birth, source: `staff`} | Creates a **provisional** record (KYC at reception). `409` duplicate → she loads `existing_patient_id` |
+| Doctors and clinics | `GET /departments?active_only=1`, `GET /practitioners?active_only=1` | `slug`, `name`; practitioner `id`, `name`, `specialty`, `department` |
+| Free times | `GET /availability?practitioner=` or `?department=`, `date_from`, `date_to` (7 days) | `days[].slots[].start/end/remaining` |
+| Book | `POST /appointments` {patient_id, practitioner **or** department, start_at, visit_type: `new`, reason, staff_notes} | `reference`, `status.value` (`pending` / `pending_payment` / `approved`), `fee`. `409` → she offers other times |
+| Find upcoming visits | `GET /appointments?patient=&status=pending_payment,pending,approved&from=<today EAT>` | |
+| Reschedule | `POST /appointments/{id}/reschedule` {start_at, practitioner?, reason} | `409` → other times |
+| Cancel | `POST /appointments/{id}/cancel` {reason} | She asks the caller why. Default reason: "Cancelled by the patient over the phone" |
+| Survey: the visit | `GET /appointments/{id}` | patient name, practitioner/department, start_at |
+| Console survey picker | `GET /appointments?status=completed&from=<today-14>&to=<today>&direction=desc` | |
 
-Permissions for `voice_agent`:
+What she says depends on the booking's status: `pending` → *"your request is received, the hospital will confirm"*; `pending_payment` → *"you'll get an M-Pesa prompt to pay KES …"*; `approved` → *"confirmed, arrive 15 minutes early"*. She always gives the booking reference.
+
+`staff_notes` on every booking says it was made by Vinita over the phone, with the call id.
+
+## 2. Asks for the backend team
+
+### a. A service account for Vinita (needed before go-live)
+
+Today she can use a **receptionist** token for testing (set `BACKEND_MODE=http`, `BACKEND_URL`, `BACKEND_TOKEN` in the agent's `.env`). Before go-live, please add a narrow `voice_agent` role in `config/rbac.php`:
 
 ```
 patients.view  patients.create
-appointments.view  appointments.create  appointments.update  appointments.cancel
-doctors.view                     (new)
-feedback.create                  (new)
+departments.view  schedules.view
+appointments.view  appointments.create  appointments.reschedule  appointments.cancel
 ```
 
-## 2. Calls (the agent owns VoIP)
+Also:
+- a user `voice.agent@…` with that role
+- a **long-lived** Sanctum token (`SANCTUM_EXPIRATION` defaults to 7 days), or an artisan command that rotates it
+- exempting it from the `throttle:api` limit, since one call makes about 5–10 requests
 
-**Changed 2026-11-29:** the voice agent is itself the phone line (SIP extension on the hospital's Asterisk PBX). The backend needs **no telephony provider, no provider webhooks and no stream URLs.** It needs:
+### b. A booking channel for phone/AI bookings (nice to have)
 
-| Piece | Notes |
-|---|---|
-| `POST /api/v1/voice/webhooks` | Receives agent events for every call (inbound and outbound), see [webhooks.md](webhooks.md). Use them to keep a call log (`voice_calls` table: `session_id`, `reference`, `direction`, `purpose`, `caller_id`/`patient_phone`, `patient_id`, `appointment_ids`, `feedback_id`, `outcome`, `summary`, `duration_secs`, timestamps). Auditable |
-| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 EAT (Africa/Nairobi), max 3 attempts. Each attempt calls the agent's **`POST /v1/calls`** (`purpose: survey`, `appointment_id`, `patient_phone`, `language`, `reference` = your attempt id). Retry on `no_answer` / `busy`. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
-| Config | `services.voice_agent.url`, `.api_key` (= agent `AGENT_API_KEY`), `.webhook_secret` (= agent `VOICE_WEBHOOK_SECRET`) |
+`channel` is `staff | walk_in | public_web | patient_app`, so Vinita's bookings currently show as `staff` (identifiable only through `staff_notes`). Please add `voice` (or `phone_ai`) and accept `channel: "voice"` on `POST /appointments`, so reception can filter them.
 
-## 3. Endpoints the agent calls
+### c. Post-visit survey answers (needed for surveys)
 
-### Patients
+There's no feedback endpoint yet. Vinita already sends the answers in the **`session.ended` webhook** (`data.survey`, see [webhooks.md](webhooks.md)), so nothing is lost. A proper endpoint is still better:
 
-**GET `/api/v1/patients?phone=+254712000003`**: exact match on E.164 phone. A family can share one phone, so this can return several patients.
-
-```json
-"data": [
-  { "id": "01jdq5…", "name": "Amina Wanjiku", "phone": "+254712000003", "date_of_birth": "1985-04-12",
-    "gender": "female", "preferred_language": "sw", "voice_calls_consent": true }
-]
-```
-
-The agent verifies identity by asking for date of birth (or full name when there are several matches) before revealing or changing anything.
-
-**POST `/api/v1/patients`**: minimal registration for new callers.
-
-| Field | Rules |
-|---|---|
-| `name` | required |
-| `phone` | required, E.164 |
-| `date_of_birth` | required, date |
-| `gender` | optional |
-| `preferred_language` | optional `en`\|`sw` |
-| `source` | `voice_agent` |
-
-### Doctors & availability
-
-**GET `/api/v1/departments`**: `[{ "id", "name" }]`. The agent maps "skin doctor" to Dermatology.
-
-**GET `/api/v1/doctors?department_id=&search=`**
-
-```json
-"data": [ { "id": "01jd…", "name": "Dr. Asha Kaur", "department": { "id": "01jd…", "name": "General Medicine" }, "languages": ["en","sw"] } ]
-```
-
-**GET `/api/v1/doctors/{id}/slots?from=2026-12-01&to=2026-12-03`**: free slots only.
-
-```json
-"data": [ { "start_at": "2026-12-02T10:30:00+03:00", "end_at": "2026-12-02T10:45:00+03:00" } ]
-```
-
-### Appointments
-
-**POST `/api/v1/appointments/holds`**: reserve a slot while the patient confirms.
-
-| Field | Rules |
-|---|---|
-| `doctor_id` | required |
-| `start_at` | required, must be a free slot |
-
-**201** → `{ "id": "01jd…", "expires_at": "…+5 min" }` · **409** slot taken.
-
-**POST `/api/v1/appointments`**
-
-| Field | Rules |
-|---|---|
-| `hold_id` | required (the hold must belong to this caller and not be expired) |
-| `patient_id` | required |
-| `reason` | optional, ≤ 500 (patient's words, summarised) |
-| `source` | `voice_agent` |
-| `call_id` | optional, backend `calls` ULID |
-
-**201** → appointment object · **409** hold expired / slot taken · **422** validation.
-
-Appointment object (used by every appointment endpoint):
-
-```json
-{
-  "id": "01jdr5…",
-  "patient": { "id": "01jdq5…", "name": "Amina Wanjiku" },
-  "doctor": { "id": "01jd…", "name": "Dr. Asha Kaur" },
-  "department": { "id": "01jd…", "name": "General Medicine" },
-  "start_at": "2026-12-02T10:30:00+03:00",
-  "end_at": "2026-12-02T10:45:00+03:00",
-  "status": "booked",
-  "source": "voice_agent",
-  "reason": "Follow-up for fever"
-}
-```
-
-`status`: `booked` \| `checked_in` \| `completed` \| `cancelled` \| `no_show`.
-
-**GET `/api/v1/appointments?patient_id=&status=booked&from=today`**: upcoming appointments, for reschedule and cancel.
-
-**PATCH `/api/v1/appointments/{id}`**: reschedule: `{ "hold_id": "…" }` (new slot from a hold).
-
-**POST `/api/v1/appointments/{id}/cancel`**: `{ "reason": "…" }`.
-
-**GET `/api/v1/appointments/{id}`**: used at the start of a survey call (doctor, date) when the session `context` is missing.
-
-### Feedback (survey)
-
-**POST `/api/v1/appointments/{id}/feedback`**: one per appointment. A second attempt returns **409**.
+**POST `/api/v1/appointments/{id}/feedback`**: one per appointment, so a second attempt returns `409`.
 
 | Field | Type | Rules |
 |---|---|---|
 | `overall_rating` | int | required, 1–5 |
-| `doctor_rating` | int \| null | 1–5 |
-| `wait_time_rating` | int \| null | 1–5 |
-| `cleanliness_rating` | int \| null | 1–5 |
-| `comment` | string \| null | ≤ 2000, patient's own words (transcribed) |
-| `health_concern` | bool | patient says condition is worse / not improving |
+| `doctor_rating`, `wait_time_rating`, `cleanliness_rating` | int \| null | 1–5 |
+| `comment` | string \| null | ≤ 2000, the patient's words |
+| `health_concern` | bool | patient says they are not improving |
 | `channel` | string | `voice` |
-| `call_id` | string \| null | |
-| `language` | string | `en`\|`sw` |
+| `call_id` | string \| null | agent session id |
+| `language` | string | `en` \| `sw` |
 
-**201** → `{ "id": "01jdr6…", … }`. The backend may also escalate on its own rules. The agent additionally sends `escalation.raised` for ratings ≤ 2, complaints and health concerns.
+Vinita detects automatically when the endpoint exists. Until then she uses the webhook.
 
-## 4. Kenya locale (please check on the backend side)
+### d. Receiving call events and scheduling surveys
 
-- Patient phone numbers must be stored as E.164 `+254…`. Today the backend demo data (`DemoUserSeeder`) and docs use Indian `+91…` numbers. Kenyan test numbers would exercise the real format (`+2547XXXXXXXX` / `+2541XXXXXXXX`).
-- `config/app.php` uses timezone `UTC`, which is fine for storage. Slot times in API responses should carry the offset (`+03:00`), or the agent will read times out wrongly.
-- Calling hours, survey timing and "today" are Africa/Nairobi (EAT, UTC+3, no daylight saving).
+| Piece | Notes |
+|---|---|
+| `POST /api/v1/voice/webhooks` | Every call's events (inbound and outbound), signed with HMAC, see [webhooks.md](webhooks.md). Use them for a call log (`voice_calls`) and to store survey answers |
+| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 EAT, max 3 attempts. Each attempt calls the agent's `POST /v1/calls` (`purpose: survey`, `appointment_id`, `patient_phone`, `language`, `reference`). Needs the queue `worker` + `scheduler` processes in the Procfile |
+| Config | `services.voice_agent.url`, `.api_key` (= agent `AGENT_API_KEY`), `.webhook_secret` (= agent `VOICE_WEBHOOK_SECRET`) |
 
-## 5. Error handling the agent relies on
+## 3. Error handling Vinita relies on
 
-- `409` for slot conflicts (hold or book) → the agent offers the next free slot.
-- `422` → the agent re-asks the specific field.
-- `401` → agent alerts ops (token expired). The caller hears "please call back shortly" and is offered a transfer.
-- `429` → agent backs off. Please exempt the `voice_agent` role from the default `throttle:api` limit, or give it a higher one: one call makes about 5–10 requests.
+- `409` on booking or reschedule → she offers other times.
+- `422` → she re-asks the specific detail, or explains the hospital's message (e.g. the cancellation cutoff).
+- `401` → token problem: she can't book, tells the caller reception can help, and ops should check `BACKEND_TOKEN`.
+- `429` → she backs off.

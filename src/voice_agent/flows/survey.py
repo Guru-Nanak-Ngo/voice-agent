@@ -3,7 +3,7 @@
 from loguru import logger
 from pipecat.flows import FlowArgs, FlowManager, NodeConfig
 
-from voice_agent.backend.client import BackendError
+from voice_agent.backend.client import BackendError, FeedbackUnsupported
 from voice_agent.backend.models import Appointment, FeedbackIn
 from voice_agent.flows.common import ctx_of, end_node, fn, needs_caller_answer, role_message, task
 from voice_agent.flows.context import CallContext, SurveyAnswers
@@ -36,8 +36,8 @@ SURVEY_PROMPT = (
 
 def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig:
     s = ctx.session.request.context
-    name = s.get("patient_name") or appointment.patient.name
-    doctor = s.get("doctor_name") or appointment.doctor.name
+    name = s.get("patient_name") or appointment.patient_name or "there"
+    doctor = s.get("doctor_name") or appointment.doctor_label
     visit = spoken(appointment.start_at)[ctx.lang].rsplit(",", 1)[0]  # date only, in the call language
     return {
         "name": "consent",
@@ -184,24 +184,28 @@ async def _health(args: FlowArgs, fm: FlowManager):
 async def save_survey(ctx: CallContext) -> bool:
     sv, appt_id = ctx.survey, ctx.session.request.appointment_id
     assert appt_id
+    answers = FeedbackIn(
+        overall_rating=sv.overall_rating or 3,
+        doctor_rating=sv.doctor_rating,
+        wait_time_rating=sv.wait_time_rating,
+        cleanliness_rating=sv.cleanliness_rating,
+        comment=sv.comment,
+        health_concern=sv.health_concern,
+        call_id=ctx.session.id,
+        language=ctx.lang,
+    )
+    # Always kept on the session: they go to the backend in the session.ended webhook ("survey"),
+    # which is how they reach the backend while it has no feedback endpoint.
+    ctx.session.survey = answers.model_dump(mode="json")
+    feedback_id = None
     try:
-        fb = await ctx.backend.submit_feedback(
-            appt_id,
-            FeedbackIn(
-                overall_rating=sv.overall_rating or 3,
-                doctor_rating=sv.doctor_rating,
-                wait_time_rating=sv.wait_time_rating,
-                cleanliness_rating=sv.cleanliness_rating,
-                comment=sv.comment,
-                health_concern=sv.health_concern,
-                call_id=ctx.session.id,
-                language=ctx.lang,
-            ),
-        )
+        feedback_id = (await ctx.backend.submit_feedback(appt_id, answers)).id
+    except FeedbackUnsupported:
+        logger.info(f"{ctx.session.id}: backend has no feedback endpoint yet; answers sent with session.ended")
     except BackendError as exc:
         logger.error(f"{ctx.session.id}: feedback save failed: {exc}")
         return False
-    ctx.session.feedback_id = fb.id
+    ctx.session.feedback_id = feedback_id
     for esc in escalations(sv):
         ctx.events.notify(
             "escalation.raised",
@@ -209,7 +213,7 @@ async def save_survey(ctx: CallContext) -> bool:
             {
                 **esc,
                 "appointment_id": appt_id,
-                "feedback_id": fb.id,
+                "feedback_id": feedback_id,
                 "note": f"Rated {sv.overall_rating}/5. {sv.comment or ''}".strip(),
             },
         )

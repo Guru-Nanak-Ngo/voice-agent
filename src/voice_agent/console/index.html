@@ -138,8 +138,8 @@
         <div><label for="d-lang">Language</label>
           <select id="d-lang"><option value="">Not sure</option><option value="sw">Kiswahili</option><option value="en">English</option></select></div>
       </div>
-      <div id="d-appt-wrap" hidden><label for="d-appt">Appointment ID (the visit to ask about)</label>
-        <input id="d-appt" placeholder="from the appointment in the HMS"></div>
+      <div id="d-appt-wrap" hidden><label for="d-appt">Visit to ask about (completed in the last 14 days)</label>
+        <select id="d-appt"><option value="">Loading visits…</option></select></div>
       <button type="submit" id="d-go">Call</button>
       <div class="dial-msg" id="d-msg" role="status"></div>
     </form>
@@ -408,16 +408,43 @@ let last = performance.now();
 
 // ---- outbound call ---------------------------------------------------------------------
 const purposeSel = $("d-purpose");
-purposeSel.onchange = () => { $("d-appt-wrap").hidden = purposeSel.value !== "survey"; };
+purposeSel.onchange = () => {
+  const survey = purposeSel.value === "survey";
+  $("d-appt-wrap").hidden = !survey;
+  if (survey) loadVisits();
+};
+async function loadVisits() {
+  const sel = $("d-appt"), msg = $("d-msg");
+  sel.replaceChildren(el("option", "", "Loading visits…")); sel.value = ""; sel.disabled = true;
+  try {
+    const r = await fetch("/v1/console/appointments?days=14", { headers: { "Accept": "application/json", "Authorization": `Bearer ${apiKey}` } });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.message || r.statusText);
+    sel.replaceChildren();
+    if (!body.data.length) { sel.append(el("option", "", "No completed visits in the last 14 days")); return; }
+    const pick = el("option", "", "Choose a visit…"); pick.value = ""; sel.append(pick);
+    for (const v of body.data) {
+      const day = new Date(v.start_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+      const o = el("option", "", `${v.reference || v.id} · ${v.patient_name || "patient"} · ${v.with} · ${day}`);
+      o.value = v.id; o.dataset.phone = v.patient_phone || ""; sel.append(o);
+    }
+    msg.className = "dial-msg"; msg.textContent = "";
+  } catch (e) { sel.replaceChildren(el("option", "", "Could not load visits")); msg.className = "dial-msg err"; msg.textContent = e.message; }
+  finally { sel.disabled = false; }
+}
+$("d-appt").onchange = () => {
+  const o = $("d-appt").selectedOptions[0];
+  if (o && o.dataset.phone) $("d-phone").value = o.dataset.phone.replace(/^\+254/, "0");
+};
 $("dial").onsubmit = async (ev) => {
   ev.preventDefault();
   const msg = $("d-msg"), btn = $("d-go"); msg.className = "dial-msg"; msg.textContent = "Calling…"; btn.disabled = true;
   const survey = purposeSel.value === "survey";
-  if (survey && !$("d-appt").value.trim()) { msg.className = "dial-msg err"; msg.textContent = "Enter the appointment ID of the visit to ask about."; btn.disabled = false; return; }
+  if (survey && !$("d-appt").value) { msg.className = "dial-msg err"; msg.textContent = "Choose the visit to ask about."; btn.disabled = false; return; }
   try {
     const r = await fetch("/v1/calls", { method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
       body: JSON.stringify({ purpose: purposeSel.value, patient_phone: $("d-phone").value.trim(), language: $("d-lang").value || null,
-                             appointment_id: survey ? ($("d-appt").value.trim() || null) : null, reference: "console" }) });
+                             appointment_id: survey ? ($("d-appt").value || null) : null, reference: "console" }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) {
       const detail = body.errors ? Object.values(body.errors).flat().join(" ") : "";

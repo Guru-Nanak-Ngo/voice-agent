@@ -16,8 +16,8 @@ Both flows share global rules:
 ```
 greeting ─► identify ─┬─► (unknown number) register_patient ─┐
                       └─► verify_identity (DOB) ─────────────┴─► choose_intent
-choose_intent ─┬─► book:        department/doctor ─► find_slots ─► hold ─► confirm ─► create ─► wrap_up
-               ├─► reschedule:  list_upcoming ─► pick ─► find_slots ─► hold ─► confirm ─► update ─► wrap_up
+choose_intent ─┬─► book:        doctor or clinic ─► find_slots ─► choose_slot ─► read back + yes ─► book ─► status + reference ─► wrap_up
+               ├─► reschedule:  list_upcoming ─► pick ─► find_slots ─► choose_slot ─► read back + yes ─► reschedule ─► wrap_up
                ├─► cancel:      list_upcoming ─► pick ─► confirm ─► cancel ─► wrap_up
                └─► other / human ─► transfer.requested (caller_request)
 wrap_up ─► "anything else?" ─► end (session.ended outcome=completed|no_action)
@@ -27,12 +27,14 @@ wrap_up ─► "anything else?" ─► end (session.ended outcome=completed|no_a
 |---|---|---|
 | identify | `lookup_patient()` | `GET /patients?phone=` |
 | verify_identity | `verify_dob(date_of_birth)` | — (compared locally to lookup result) |
-| register_patient | `register_patient(name, date_of_birth)` | `POST /patients` |
+| register_patient | `register_patient(first_name, last_name, date_of_birth)` | `POST /patients` (provisional; a duplicate returns the existing record) |
 | choose_intent | `choose_intent(intent)` | — |
-| find_slots | `find_doctors(department, doctor_name)`, `find_slots(doctor_id, preferred_date, part_of_day)` | `GET /departments`, `/doctors`, `/doctors/{id}/slots` |
-| hold / confirm | `hold_slot(doctor_id, start_at)`, `confirm_booking(confirmed)` | `POST /appointments/holds`, `POST /appointments` |
+| doctor / slots | `find_doctors(query)`, `select_doctor(doctor_id)` or `select_clinic(department)` (any doctor), `find_slots(preferred_date, part_of_day)`, `choose_slot(start_at)` | `GET /departments`, `GET /practitioners`, `GET /availability` |
+| confirm | `confirm_booking(confirmed)`: books only on the caller's yes; `409` (just taken) → offer other times | `POST /appointments` or `POST /appointments/{id}/reschedule` |
 | reschedule / cancel | `list_upcoming()`, `pick_appointment(appointment_id)`, `cancel_appointment(confirmed)` | `GET /appointments`, `PATCH`, `POST …/cancel` |
 | any | `transfer_to_human(reason)`, `end_call()` | webhook |
+
+After booking, Vinita says what is true for the booking's status: `pending` → *request received, the hospital will confirm*; `pending_payment` → *M-Pesa prompt to pay*; `approved` → *confirmed*. She reads the reference character by character ("A P T, 7 K 3 Q X 9"). Cancelling asks for a reason, which the backend requires.
 
 Slots are offered **at most 3 at a time**, spoken naturally ("Tuesday at 10:30 or 11:15 in the morning").
 
@@ -47,7 +49,7 @@ overall (1–5) ─► doctor (1–5) ─► waiting time (1–5) ─► cleanli
 
 - The patient may answer in words ("very good" / "nzuri sana" → 5, "sawa" → 3). The LLM maps it, and the agent repeats the score back when it is unclear.
 - "Skip" or "don't know" → `null` for optional ratings. `overall_rating` is required: ask once more, then record 3 if the patient insists on neutral.
-- After `save` (`POST /appointments/{id}/feedback`):
+- After `save`, the answers always ride the `session.ended` webhook (`data.survey`). `POST /appointments/{id}/feedback` is also tried and used once the backend has it:
   - overall ≤ 2, or any complaint in the comment → `escalation.raised` (`low_rating` / `complaint`)
   - patient not feeling better → `escalation.raised` (`health_concern`, high) and an offer to book a follow-up (switches to the booking flow's `find_slots`)
 - "Call me later" → `escalation.raised` (`callback_requested`) with the requested time in `note`, outcome `no_action`.
