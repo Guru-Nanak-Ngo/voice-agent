@@ -84,7 +84,7 @@ When the caller asks for a person, or an emergency is detected, Vinita finishes 
 | Codecs | Opus preferred, PCMU/PCMA fine. The agent resamples to 16 kHz |
 | Dialplan | Calls to `100101` reach Vinita. Calls **from** `100101` can dial Kenyan mobiles (format = `SIP_DIAL_FORMAT`) and the transfer extensions |
 | Caller ID | Outbound calls should present the hospital's number, not the extension's display name |
-| Verified | 2026-11-29: REGISTER with digest auth → 200 OK (Asterisk 22.5.2). The service stays registered and refreshes every ~4 min |
+| Verified | 2026-11-29: REGISTER with digest auth → 200 OK (Asterisk 22.5.2), with a refresh every ~4 min. Live inbound call: the PBX offered PCMU/8000, Vinita answered in 0.11 s, the conversation started in 0.38 s, and she understood the caller. Asterisk's audio switches from 48 kHz stereo to 8 kHz mono at call start, which the agent's adaptive resampler handles |
 
 ## Security summary
 
