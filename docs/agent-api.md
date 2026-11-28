@@ -1,8 +1,10 @@
 # Voice Agent API (called by the backend)
 
-Status: **Draft** · Implemented in `src/voice_agent/api/`
+Status: **Draft** · Updated 2026-11-29 (the agent owns VoIP) · Implemented in `src/voice_agent/api/routes.py`
 
-Base URL: `http://localhost:8100/v1` (local). Every HTTP endpoint except `/v1/health` requires:
+Vinita owns the hospital phone line: she is SIP extension `100101` on the Asterisk PBX. **Inbound calls need no API call.** She answers them herself and reports them with webhooks ([webhooks.md](webhooks.md)). The backend uses this API to **ask her to place a call**, for example a post-visit survey.
+
+Base URL: `http://localhost:8100/v1` (local). Every endpoint except `/v1/health` requires:
 
 ```
 Authorization: Bearer <AGENT_API_KEY>
@@ -11,19 +13,14 @@ Content-Type: application/json
 X-Request-Id: <optional, echoed back>
 ```
 
-Responses use the backend envelope:
-
-```json
-{ "success": true, "message": "OK", "data": {}, "meta": {}, "errors": null }
-```
+Responses use the backend envelope: `{ "success", "message", "data", "meta", "errors" }`.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/v1/health` | Liveness and dependency check (public) |
-| POST | `/v1/sessions` | Reserve a conversation session for a call and get the stream URL |
-| GET | `/v1/sessions/{session_id}` | Session status and outcome |
-| POST | `/v1/sessions/{session_id}/hangup` | Ask the agent to say goodbye and end |
-| WS | `/v1/media/{session_id}?token=…` | **Provider** connects here with call audio. Not for the backend |
+| GET | `/v1/health` | Liveness, plus whether the phone line is registered (public) |
+| POST | `/v1/calls` | Place an outbound call |
+| GET | `/v1/calls/{session_id}` | Call status and outcome (inbound or outbound) |
+| POST | `/v1/calls/{session_id}/hangup` | Ask Vinita to say goodbye and hang up |
 
 ---
 
@@ -31,101 +28,63 @@ Responses use the backend envelope:
 
 ```json
 {
-  "success": true,
-  "message": "OK",
-  "data": { "name": "Guru Nanak Voice Agent", "version": "v1", "active_sessions": 3, "backend_mode": "http" },
+  "success": true, "message": "OK",
+  "data": {
+    "name": "Guru Nanak Voice Agent", "version": "v1", "active_sessions": 1, "backend_mode": "http",
+    "sip": { "registered": true, "extension": "100101", "active_calls": 1, "last_error": null }
+  },
   "meta": {}, "errors": null
 }
 ```
 
-## POST `/v1/sessions`
+Alert ops when `sip.registered` is false for more than a minute: Vinita can't take or make calls.
 
-Call this from the provider's incoming-call webhook (inbound), or right before asking the provider to dial (outbound).
+## POST `/v1/calls`
 
 | Field | Type | Rules | Example |
 |---|---|---|---|
-| `purpose` | string | required, `booking` \| `survey` | `booking` |
-| `direction` | string | required, `inbound` \| `outbound` | `inbound` |
-| `provider` | string | required, `telnyx` \| `twilio` \| `plivo` \| `exotel` | `telnyx` |
-| `call_id` | string | required. The backend's `calls` row ULID. Echoed in every webhook | `01jdr0b7c9k2m4n6p8q0s2t4v6` |
-| `patient_phone` | string | required, E.164 | `+254712000003` |
-| `patient_id` | string \| null | ULID if the backend already matched the caller | `01jdq5w8m3x1y7z2k9p4r6t0vb` |
-| `appointment_id` | string \| null | **required when `purpose=survey`** | `01jdr…` |
-| `language` | string \| null | `en` \| `sw` (Kiswahili). `null` lets the agent ask and detect the language | `sw` |
-| `context` | object | optional, ≤ 4 KB. Extra hints, e.g. `{"patient_name":"Amina Wanjiku","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}` | |
+| `purpose` | string | required, `survey` \| `booking` | `survey` |
+| `patient_phone` | string | required, Kenyan mobile in any common format (`0712345678`, `254712345678`, `+254712345678`), the same rule as the backend's patients API | `0712000003` |
+| `appointment_id` | string | ULID, **required when `purpose=survey`** | `01jdr1…` |
+| `patient_id` | string \| null | patient ULID | `01jdq5…` |
+| `language` | string \| null | `en` \| `sw`. **Send it when you know it**: Kiswahili auto-detection is weaker (research.md §4) | `sw` |
+| `reference` | string \| null | ≤64. Your own id for this call (e.g. a survey-attempt id), echoed in every webhook | `srv-8812` |
+| `context` | object | optional, ≤4 KB of hints, e.g. `{"patient_name":"Amina Wanjiku","doctor_name":"Dr. Asha Kaur"}` | |
 
 ```bash
-curl -X POST http://localhost:8100/v1/sessions \
+curl -X POST http://localhost:8100/v1/calls \
   -H "Authorization: Bearer $AGENT_API_KEY" -H "Content-Type: application/json" -H "Accept: application/json" \
-  -d '{"purpose":"survey","direction":"outbound","provider":"telnyx","call_id":"01jdr0b7c9k2m4n6p8q0s2t4v6",
-       "patient_phone":"+254712000003","patient_id":"01jdq5w8m3x1y7z2k9p4r6t0vb",
-       "appointment_id":"01jdr1aaaaaaaaaaaaaaaaaaaa","language":"sw",
-       "context":{"patient_name":"Amina Wanjiku","doctor_name":"Dr. Asha Kaur","visit_date":"2026-11-27"}}'
+  -d '{"purpose":"survey","patient_phone":"0712000003","appointment_id":"01jdr1aaaaaaaaaaaaaaaaaaaa",
+       "language":"sw","reference":"srv-8812","context":{"patient_name":"Amina Wanjiku"}}'
 ```
 
-**201 Created**
+**201 Created**: Vinita starts dialling straight away.
 
 ```json
 {
-  "success": true,
-  "message": "Session created.",
+  "success": true, "message": "Calling.",
   "data": {
-    "session_id": "vs_01jdr2x0e4f9g3h7j1k5m8n2p6",
-    "status": "pending",
-    "stream_url": "wss://agent.example.com/v1/media/vs_01jdr2x0e4f9g3h7j1k5m8n2p6?token=Zk3…",
-    "expires_at": "2026-11-28T20:02:00+00:00"
+    "session_id": "vs_01jdr2x0e4f9g3h7j1k5m8n2p6", "reference": "srv-8812", "direction": "outbound",
+    "purpose": "survey", "status": "pending", "outcome": null, "language": "sw",
+    "created_at": "2026-11-29T10:00:00+00:00", "connected_at": null, "ended_at": null
   },
   "meta": {}, "errors": null
 }
 ```
 
-Give `stream_url` to the provider unchanged. The token is single-use and expires at `expires_at` (120 s, set by `SESSION_CONNECT_TIMEOUT_SECS`).
+The result arrives as `session.started` (answered) and `session.ended` webhooks, with `outcome` `completed`, `no_answer`, `busy`, `declined`, `failed` and so on.
 
 | Status | Cause |
 |---|---|
-| 401 | Missing / wrong `AGENT_API_KEY` |
-| 422 | Validation, e.g. `errors.appointment_id: ["The appointment_id field is required when purpose is survey."]` |
-| 429 | Agent at capacity (`MAX_CONCURRENT_SESSIONS`). Backend should play a fallback message or route to reception |
+| 401 | Missing or wrong `AGENT_API_KEY` |
+| 422 | Validation, e.g. `errors.patient_phone: ["The patient_phone must be a valid Kenyan mobile number, e.g. 0712345678."]`, or `appointment_id` missing for a survey |
+| 429 | Vinita is on `MAX_CONCURRENT_SESSIONS` calls. Retry later |
+| 503 | The phone line isn't registered with the PBX right now. Retry later |
 
-## GET `/v1/sessions/{session_id}`
+## GET `/v1/calls/{session_id}`
 
-```json
-{
-  "success": true,
-  "message": "OK",
-  "data": {
-    "session_id": "vs_01jdr2…",
-    "call_id": "01jdr0b7…",
-    "purpose": "survey",
-    "status": "ended",
-    "outcome": "completed",
-    "language": "sw",
-    "created_at": "2026-11-28T20:00:00+00:00",
-    "connected_at": "2026-11-28T20:00:09+00:00",
-    "ended_at": "2026-11-28T20:02:41+00:00"
-  },
-  "meta": {}, "errors": null
-}
-```
+Returns the same object as above. `status`: `pending` (dialling or ringing) → `active` (in conversation) → `ended`. Ended calls are kept in memory for 24 h. Unknown id → `404`.
 
-`status`: `pending` (waiting for provider WebSocket) → `active` → `ended`.
-`outcome` (when ended): see [webhooks.md → session.ended](webhooks.md#sessionended).
+## POST `/v1/calls/{session_id}/hangup`
 
-Sessions are kept in memory for 24 h after they end, then forgotten. Unknown id → `404`.
-
-## POST `/v1/sessions/{session_id}/hangup`
-
-Use it when the backend needs to end the conversation, for example an admin cancels a survey campaign or the provider reports the patient hung up. The agent says a short goodbye if the call is still connected, closes the stream, and sends `session.ended`.
-
-| Field | Type | Rules |
-|---|---|---|
-| `reason` | string | optional, ≤ 200 |
-
-**202 Accepted**: `message: "Hangup requested."` · **404** unknown session · **409** session already ended.
-
-## WS `/v1/media/{session_id}?token=…` (provider only)
-
-The provider's media-stream WebSocket (Telnyx media streaming, Twilio Media Streams, Plivo Audio Stream, Exotel Voicebot). The backend never calls this directly. It only hands the URL to the provider.
-
-- Wrong or expired token, unknown session, or a detected provider that differs from the session's `provider` → socket closed with code `4401` / `4404` / `4409`.
-- The agent runs one Pipecat pipeline per connection: provider serializer → VAD → STT → LLM (Pipecat Flows) → TTS → provider serializer.
+Body: `{ "reason": "…" }` (optional). Vinita says a short goodbye and hangs up. If the call is still ringing, she stops tracking it. **202** `"Hangup requested."` · **404** unknown · **409** already ended.

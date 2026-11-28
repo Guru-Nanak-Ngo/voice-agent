@@ -1,30 +1,13 @@
 """In-memory session store. One process = one store; swap for Redis to scale horizontally."""
 
-import hashlib
-import hmac
-import secrets
 from datetime import timedelta
 
 from voice_agent.ids import session_id
-from voice_agent.sessions.models import (
-    CallSession,
-    CreateSessionRequest,
-    Outcome,
-    SessionStatus,
-    now,
-)
+from voice_agent.sessions.models import CallRequest, CallSession, Outcome, SessionStatus, now
 
 
 class CapacityError(Exception):
     pass
-
-
-class TokenError(Exception):
-    pass
-
-
-def _hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 class SessionStore:
@@ -37,37 +20,20 @@ class SessionStore:
     def live_count(self) -> int:
         return sum(1 for s in self._sessions.values() if s.status is not SessionStatus.ENDED)
 
-    def create(self, request: CreateSessionRequest) -> tuple[CallSession, str]:
+    def create(self, request: CallRequest) -> CallSession:
         if self.live_count() >= self._max_concurrent:
             raise CapacityError
-        token = secrets.token_urlsafe(24)
-        session = CallSession(
-            id=session_id(),
-            request=request,
-            token_hash=_hash(token),
-            expires_at=now() + self._connect_timeout,
-        )
+        session = CallSession(id=session_id(), request=request, expires_at=now() + self._connect_timeout)
         self._sessions[session.id] = session
-        return session, token
+        return session
 
     def get(self, sid: str) -> CallSession | None:
         return self._sessions.get(sid)
 
-    def connect(self, sid: str, token: str) -> CallSession:
-        """Validate the one-time media token and mark the session active."""
-        session = self._sessions.get(sid)
-        if session is None:
-            raise KeyError(sid)
-        if (
-            session.status is not SessionStatus.PENDING
-            or now() > session.expires_at
-            or not hmac.compare_digest(session.token_hash, _hash(token))
-        ):
-            raise TokenError
+    @staticmethod
+    def activate(session: CallSession) -> None:
         session.status = SessionStatus.ACTIVE
         session.connected_at = now()
-        session.token_hash = ""  # single use
-        return session
 
     @staticmethod
     def end(session: CallSession, outcome: Outcome) -> bool:
@@ -80,7 +46,7 @@ class SessionStore:
         return True
 
     def sweep(self) -> list[CallSession]:
-        """Expire never-connected sessions (returned, for webhooks) and forget old ended ones."""
+        """Expire sessions stuck before connecting (returned, for webhooks) and forget old ended ones."""
         t = now()
         expired = []
         for s in list(self._sessions.values()):

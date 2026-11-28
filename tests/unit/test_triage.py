@@ -5,11 +5,12 @@ from types import SimpleNamespace
 
 from pipecat.processors.aggregators.llm_context import LLMContext
 
-from conftest import RecordingEvents, make_session
 from voice_agent.backend.mock import MockBackend
 from voice_agent.flows.context import CallContext
 from voice_agent.pipeline.processors import EmergencyTriage
 from voice_agent.safety.triage import GeminiTriage, TriageResult
+
+from conftest import RecordingEvents, make_session
 
 CHEST_PAIN = TriageResult(emergency=True, category="cardiac", confidence=0.9, reason="Ongoing chest pain.")
 ROUTINE = TriageResult(emergency=False, category="none", confidence=0.95, reason="Routine booking.")

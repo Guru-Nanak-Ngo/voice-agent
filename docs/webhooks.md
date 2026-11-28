@@ -1,6 +1,8 @@
 # Webhooks: voice agent → backend
 
-Status: **Draft** · Signer: `src/voice_agent/events/webhooks.py`
+Status: **Draft** · Updated 2026-11-29 (the agent owns VoIP) · Signer: `src/voice_agent/events/webhooks.py`
+
+The agent sends these for **every** call, inbound or outbound. Inbound calls exist on the backend only through these webhooks, so store them as your call log.
 
 The agent reports **call lifecycle and control** events to the backend. **Data writes** (bookings, survey answers) go through the normal REST API instead (see [backend-requirements.md](backend-requirements.md)), so they get the backend's validation, permissions and audit log. Webhooks never carry a booking that the backend has not already confirmed over REST.
 
@@ -50,7 +52,8 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
   "event": "session.ended",
   "occurred_at": "2026-11-28T20:02:41+00:00",
   "session_id": "vs_01jdr2…",
-  "call_id": "01jdr0b7…",
+  "reference": "srv-8812",
+  "direction": "outbound",
   "data": { }
 }
 ```
@@ -59,15 +62,15 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 
 | Event | When | Backend should |
 |---|---|---|
-| `session.started` | Provider WebSocket connected, agent greeted the caller | Mark call `in_progress` |
-| `session.ended` | Conversation over for any reason | Store outcome, summary, duration on the call |
-| `transfer.requested` | Caller asks for a human, emergency, or agent can't help | Transfer the live call via provider API **now** |
+| `session.started` | The call was answered (Vinita picked up an inbound call, or the patient answered hers) | Create or mark the call record `in_progress` |
+| `session.ended` | Call over for any reason, including never answered | Store outcome, summary, duration. For surveys, schedule a retry on `no_answer` / `busy` |
+| `transfer.requested` | Caller asked for a human, or an emergency was detected | **Informational**: Vinita performs the transfer herself (SIP REFER). Alert staff for emergencies |
 | `escalation.raised` | Low survey score, complaint, or health concern; no live transfer needed | Create a follow-up task / notify hospital admin |
 
 ### `session.started`
 
 ```json
-"data": { "purpose": "booking", "direction": "inbound", "provider": "telnyx", "language": "sw" }
+"data": { "purpose": "booking", "direction": "inbound", "caller_id": "0712000003", "patient_phone": "+254712000003", "language": "sw" }
 ```
 
 ### `session.ended`
@@ -92,10 +95,12 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 |---|---|
 | `completed` | Goal achieved (booked / rescheduled / cancelled / survey answered) |
 | `no_action` | Caller only asked a question, or didn't proceed |
-| `declined` | Patient declined the survey, or opted out of AI calls |
-| `transferred` | Handed to a human (`transfer.requested` was sent before) |
+| `declined` | Patient declined the survey, rejected the call (603), or opted out of AI calls |
+| `transferred` | Handed to a staff extension by SIP transfer (`transfer.requested` was sent before) |
 | `caller_hung_up` | Patient disconnected mid-conversation |
-| `not_connected` | Provider never opened the media stream before `expires_at` |
+| `no_answer` | Outbound: the patient didn't answer (480/408/487) |
+| `busy` | Outbound: the line was busy (486/600) |
+| `not_connected` | The call never got as far as a conversation within the connect timeout |
 | `failed` | Agent error (STT/LLM/backend unavailable). The caller was told to call back |
 
 `transcript` is included only when `SEND_TRANSCRIPTS=true`. Phone numbers and other identifiers spoken by the patient are masked. Store it only if the patient consented (see research.md §5).
@@ -106,13 +111,14 @@ abort_unless($ts && abs(time() - (int) $ts) <= 300 && hash_equals($calc, (string
 "data": {
   "target": "reception",
   "reason": "emergency",
-  "note": "cardiac: Caller reports ongoing chest pain and sweating for an hour."
+  "note": "cardiac: Caller reports ongoing chest pain and sweating for an hour.",
+  "extension": "2999"
 }
 ```
 
-`target`: `reception` \| `emergency_desk` \| `nurse`. The backend maps each target to a number.
+`target`: `reception` \| `emergency_desk` \| `nurse`. `extension` is the PBX extension Vinita is transferring to, or `null` when that target isn't configured: then she gives guidance (999/112, hospital number) instead of transferring.
 `reason`: `caller_request` \| `emergency` \| `agent_unable` \| `complaint`.
-Respond **200** once you have started the transfer. If the transfer is impossible (no staff available), respond **409** `{ "message": "No agent available." }` and the agent will apologise and offer a callback.
+Respond **200**. The response does not affect the transfer. For `reason: emergency`, alert the emergency desk or on-call staff in the backend as well.
 
 ### `escalation.raised`
 

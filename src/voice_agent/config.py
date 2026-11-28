@@ -18,10 +18,23 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     agent_api_key: SecretStr
-    public_ws_base_url: str = "ws://localhost:8100"
     session_connect_timeout_secs: int = 120
     session_retention_secs: int = 24 * 3600
     max_concurrent_sessions: int = 20
+
+    # --- VoIP: Vinita registers as a SIP extension on the hospital's Asterisk PBX (SIP over WSS + WebRTC)
+    sip_username: str = ""
+    sip_password: SecretStr = SecretStr("")
+    sip_domain: str = ""
+    sip_ws_url: str = ""  # e.g. wss://pbx.example:8089/ws
+    sip_stun_url: str | None = "stun:stun.l.google.com:19302"
+    sip_display_name: str = "Guru Nanak Hospital"
+    # How a patient's number is dialled through the PBX: {number}=+2547…, {local}=07…, {msisdn}=2547…
+    sip_dial_format: str = "{local}"
+    # Extensions Vinita transfers to (blind SIP transfer). Empty = no transfer, she gives the hospital number
+    sip_transfer_reception: str = ""
+    sip_transfer_emergency: str = ""
+    sip_transfer_nurse: str = ""
 
     backend_mode: Literal["mock", "http"] = "mock"
     backend_url: str = "http://localhost:8000"
@@ -46,6 +59,10 @@ class Settings(BaseSettings):
     triage_model: str = "gemini-3.5-flash-lite"
     triage_min_confidence: float = 0.5
     triage_timeout_secs: float = 4.0
+
+    @property
+    def sip_enabled(self) -> bool:
+        return bool(self.sip_username and self.sip_domain and self.sip_ws_url)
 
     @property
     def webhook_url(self) -> str:

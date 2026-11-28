@@ -3,8 +3,9 @@ import time
 import httpx
 import respx
 
-from conftest import make_session
 from voice_agent.events.webhooks import WebhookSender, sign, verify
+
+from conftest import make_session
 
 URL = "http://backend.test/api/v1/voice/webhooks"
 

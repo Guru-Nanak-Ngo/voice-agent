@@ -51,7 +51,8 @@ class WebhookSender:
             "event": event,
             "occurred_at": now().isoformat(),
             "session_id": session.id,
-            "call_id": session.call_id,
+            "reference": session.reference,
+            "direction": session.request.direction.value,
             "data": data,
         }
         return eid, json.dumps(payload, separators=(",", ":"), default=str).encode()

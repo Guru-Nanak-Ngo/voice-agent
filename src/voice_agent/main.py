@@ -17,12 +17,13 @@ from voice_agent.config import Settings, get_settings
 from voice_agent.events.webhooks import WebhookSender
 from voice_agent.sessions.models import CallSession, Outcome
 from voice_agent.sessions.store import SessionStore
+from voice_agent.telephony.service import CallManager
 
 SWEEP_INTERVAL_SECS = 5
 
 
 def _default_call_runner():
-    from voice_agent.pipeline.bot import run_call  # imported lazily: heavy (VAD model, providers)
+    from voice_agent.pipeline.bot import run_call  # imported lazily: heavy (VAD model, speech services)
 
     return run_call
 
@@ -33,6 +34,7 @@ def create_app(
     call_runner: Callable[..., Awaitable[None]] | None = None,
     http_client: httpx.AsyncClient | None = None,
     webhook_retry_delays=(1, 5, 25),
+    sip_ua=None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -80,6 +82,16 @@ def create_app(
             await app.state.events.send("session.ended", session, data)
 
         app.state.finish = finish
+        app.state.calls = CallManager(
+            settings=settings,
+            store=app.state.store,
+            events=app.state.events,
+            backend_for=app.state.backend_for,
+            finish=finish,
+            call_runner=app.state.call_runner,
+            ua=sip_ua,
+        )
+        await app.state.calls.start()
 
         async def sweeper():
             while True:
@@ -91,10 +103,12 @@ def create_app(
                     )
 
         task = asyncio.create_task(sweeper())
-        logger.info(f"voice agent up: backend_mode={settings.backend_mode}")
+        sip_state = "on" if settings.sip_enabled or sip_ua else "off"
+        logger.info(f"voice agent up: backend_mode={settings.backend_mode}, sip={sip_state}")
         try:
             yield
         finally:
+            await app.state.calls.stop()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task

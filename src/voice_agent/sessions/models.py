@@ -23,13 +23,6 @@ class Direction(StrEnum):
     OUTBOUND = "outbound"
 
 
-class Provider(StrEnum):
-    EXOTEL = "exotel"
-    TWILIO = "twilio"
-    PLIVO = "plivo"
-    TELNYX = "telnyx"
-
-
 class Language(StrEnum):
     EN = "en"
     SW = "sw"  # Kiswahili
@@ -48,18 +41,22 @@ class Outcome(StrEnum):
     TRANSFERRED = "transferred"
     CALLER_HUNG_UP = "caller_hung_up"
     NOT_CONNECTED = "not_connected"
+    NO_ANSWER = "no_answer"
+    BUSY = "busy"
     FAILED = "failed"
 
 
-class CreateSessionRequest(BaseModel):
+class CallRequest(BaseModel):
+    """A call Vinita handles. Outbound calls come from POST /v1/calls; inbound ones are built from the INVITE."""
+
     purpose: Purpose
-    direction: Direction
-    provider: Provider
-    call_id: str = Field(pattern=ULID_PATTERN)
-    patient_phone: str = Field(pattern=E164_PATTERN)
+    direction: Direction = Direction.OUTBOUND
+    patient_phone: str | None = Field(default=None, pattern=E164_PATTERN)
+    caller_id: str | None = Field(default=None, max_length=64)  # raw SIP caller ID (inbound)
     patient_id: str | None = Field(default=None, pattern=ULID_PATTERN)
     appointment_id: str | None = Field(default=None, pattern=ULID_PATTERN)
     language: Language | None = None
+    reference: str | None = Field(default=None, max_length=64)  # the backend's own id for this call, echoed back
     context: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("context")
@@ -70,10 +67,43 @@ class CreateSessionRequest(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def _survey_needs_appointment(self) -> "CreateSessionRequest":
+    def _rules(self) -> "CallRequest":
+        if self.purpose is Purpose.SURVEY and not self.appointment_id:
+            raise ValueError("The appointment_id field is required when purpose is survey.")
+        if self.direction is Direction.OUTBOUND and not self.patient_phone:
+            raise ValueError("The patient_phone field is required for outbound calls.")
+        return self
+
+
+class PlaceCallRequest(BaseModel):
+    """Body of POST /v1/calls (docs/agent-api.md)."""
+
+    purpose: Purpose
+    patient_phone: str = Field(description="Kenyan mobile in any common format, e.g. 0712345678 or +254712345678")
+    patient_id: str | None = Field(default=None, pattern=ULID_PATTERN)
+    appointment_id: str | None = Field(default=None, pattern=ULID_PATTERN)
+    language: Language | None = None
+    reference: str | None = Field(default=None, max_length=64)
+    context: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("patient_phone")
+    @classmethod
+    def _kenyan_mobile(cls, v: str) -> str:
+        from voice_agent.telephony.phone import normalize_ke_mobile
+
+        e164 = normalize_ke_mobile(v)
+        if not e164:
+            raise ValueError("The patient_phone must be a valid Kenyan mobile number, e.g. 0712345678.")
+        return e164
+
+    @model_validator(mode="after")
+    def _survey_needs_appointment(self) -> "PlaceCallRequest":
         if self.purpose is Purpose.SURVEY and not self.appointment_id:
             raise ValueError("The appointment_id field is required when purpose is survey.")
         return self
+
+    def to_call_request(self) -> CallRequest:
+        return CallRequest(direction=Direction.OUTBOUND, **self.model_dump())
 
 
 class HangupRequest(BaseModel):
@@ -94,8 +124,7 @@ class TranscriptLine:
 @dataclass
 class CallSession:
     id: str
-    request: CreateSessionRequest
-    token_hash: str
+    request: CallRequest
     expires_at: datetime
     created_at: datetime = field(default_factory=now)
     status: SessionStatus = SessionStatus.PENDING
@@ -115,14 +144,15 @@ class CallSession:
         self.patient_id = self.patient_id or self.request.patient_id
 
     @property
-    def call_id(self) -> str:
-        return self.request.call_id
+    def reference(self) -> str | None:
+        return self.request.reference
 
     def public(self) -> dict[str, Any]:
         iso = lambda d: d.isoformat() if d else None  # noqa: E731
         return {
             "session_id": self.id,
-            "call_id": self.call_id,
+            "reference": self.reference,
+            "direction": self.request.direction.value,
             "purpose": self.request.purpose.value,
             "status": self.status.value,
             "outcome": self.outcome.value if self.outcome else None,

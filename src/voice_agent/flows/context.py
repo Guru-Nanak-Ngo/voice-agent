@@ -39,6 +39,8 @@ class CallContext:
     outcome: Outcome | None = None
     agent_name: str = "Vinita"
     emergency: bool = False  # set once an emergency was detected (triage or report_emergency)
+    transfer_targets: dict[str, str] = field(default_factory=dict)  # target name -> SIP extension
+    pending_transfer: str | None = None  # target to transfer to once Vinita has finished speaking
 
     @property
     def lang(self) -> str:

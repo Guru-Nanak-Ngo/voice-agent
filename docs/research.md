@@ -54,6 +54,8 @@ A survey fits a **fixed, state-machine flow** better than a free-form agent: eve
 | Vapi | Managed | Built in | Fastest to prototype. Less control, per-minute cost, data leaves our infrastructure |
 | Retell | Managed | Built in | No-code focus. Least flexible |
 
+**Update 2026-11-29:** the agent now owns VoIP. Its own SIP-over-WebSocket user agent (`telephony/ua.py`) registers on the hospital's Asterisk 22 PBX, and call media is WebRTC through Pipecat's `SmallWebRTCTransport` (aiortc). Pipecat's built-in SIP transport (baresip) was rejected because its Python wrapper allows only UDP/TCP/TLS, not the WSS the PBX requires. Live checks: REGISTER 200 OK on the PBX, and a local DTLS-SRTP/ICE connection between aiortc peers.
+
 **Decision (updated 2026-11-28): Pipecat (Python) as a FastAPI service.** The backend owns VoIP: numbers, the provider account, dialing, transfers. So the agent doesn't need its own SIP/WebRTC stack. It only needs to accept the provider's media-stream WebSocket. Pipecat does that natively: `FastAPIWebsocketTransport`, plus built-in serializers for Exotel, Twilio, Plivo, Telnyx, Vonage and Jambonz, and `parse_telephony_websocket` to detect the provider. Pipecat Flows (core `pipecat.flows` since 1.5) fits the fixed survey script and the booking state machine. Pinned version: `pipecat-ai==1.17.0`. LiveKit Agents was the earlier pick, when we assumed the agent would own telephony.
 
 See [architecture.md](architecture.md) for the integration design.
@@ -82,7 +84,7 @@ See [architecture.md](architecture.md) for the integration design.
 - **Swahili clock:** Kiswahili times run 6 hours behind (10:30 = *saa nne na nusu asubuhi*). `flows/timefmt.py` converts them in code, and function results carry `say.sw`. Live check: given 10:30 / 11:00 / 11:45 slots, Vinita (flash-lite) offered *saa nne na nusu asubuhi, saa tano asubuhi, au saa sita kasorobo mchana*.
 - To check: Kiswahili/Sheng accuracy on real calls, and end-to-end latency with v4_turbo.
 
-**Telephony (the backend owns it):**
+**Telephony.** *Superseded 2026-11-29: the agent owns VoIP as an extension on the hospital's Asterisk PBX (SIP over WSS + WebRTC); see [architecture.md](architecture.md). The carrier options below matter only for the PBX's own trunk.*
 
 | Option | Kenya | Pipecat support | Notes |
 |---|---|---|---|

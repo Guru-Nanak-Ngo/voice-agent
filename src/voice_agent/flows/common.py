@@ -65,11 +65,17 @@ def end_node(message: str = "Thank the caller warmly and say goodbye in one sent
 
 
 async def request_transfer(ctx: CallContext, reason: str, note: str, target: str = "reception") -> bool:
-    resp = await ctx.events.send("transfer.requested", ctx.session, {"target": target, "reason": reason, "note": note})
-    ok = resp is not None and resp.status_code < 300
-    if ok:
-        ctx.outcome = Outcome.TRANSFERRED
-    return ok
+    """Ask for the call to go to a human. Vinita owns the call (SIP): the transfer itself happens after she
+    finishes speaking (CallManager sends a SIP REFER). The backend is told via the transfer.requested webhook."""
+    ext = ctx.transfer_targets.get(target)
+    await ctx.events.send(
+        "transfer.requested", ctx.session, {"target": target, "reason": reason, "note": note, "extension": ext}
+    )
+    if not ext:
+        return False
+    ctx.pending_transfer = target
+    ctx.outcome = Outcome.TRANSFERRED
+    return True
 
 
 async def transfer_to_human(args: FlowArgs, fm: FlowManager):

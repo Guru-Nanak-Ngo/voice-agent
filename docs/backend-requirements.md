@@ -1,6 +1,6 @@
 # What the voice agent needs from the backend
 
-Status: **Proposed**, for the backend team · Checked against `backend@fa281a8`
+Status: **Proposed**, for the backend team · Checked against `backend@dd3c4fd` (the backend now has patients, scheduling, appointments, fees and M-Pesa; the agent client still has to be aligned with them)
 
 Today the backend has auth, users, roles/permissions and audit logs. `config/rbac.php` already defines `appointments.*` and `patients.*` permissions, but **none of the endpoints below exist yet.** Until they do, the agent runs against an in-memory mock with the same shapes (`src/voice_agent/backend/mock.py`), so the field names below are what the agent already codes against. If you change one, update this doc in the same PR.
 
@@ -26,18 +26,15 @@ doctors.view                     (new)
 feedback.create                  (new)
 ```
 
-## 2. VoIP module (backend-owned)
+## 2. Calls (the agent owns VoIP)
 
-The agent doesn't call these endpoints. They describe the backend side of the integration:
+**Changed 2026-11-29:** the voice agent is itself the phone line (SIP extension on the hospital's Asterisk PBX). The backend needs **no telephony provider, no provider webhooks and no stream URLs.** It needs:
 
 | Piece | Notes |
 |---|---|
-| `calls` table | `id` (ulid), `direction`, `provider`, `provider_call_sid`, `from`, `to`, `patient_id`, `appointment_id`, `purpose`, `status`, `agent_session_id`, `outcome`, `summary`, `duration_secs`, timestamps. Auditable |
-| Provider incoming-call webhook | Match caller by phone → `POST {AGENT_URL}/v1/sessions` → respond with the provider stream instruction (see architecture.md) |
-| Provider status webhook | no-answer / busy / completed → update `calls` |
-| `POST /api/v1/voice/webhooks` | Receives agent events, see [webhooks.md](webhooks.md) |
-| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 EAT (Africa/Nairobi), max 3 attempts. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
-| Config | `services.voice_agent.url`, `.api_key`, `.webhook_secret`, provider credentials |
+| `POST /api/v1/voice/webhooks` | Receives agent events for every call (inbound and outbound), see [webhooks.md](webhooks.md). Use them to keep a call log (`voice_calls` table: `session_id`, `reference`, `direction`, `purpose`, `caller_id`/`patient_phone`, `patient_id`, `appointment_ids`, `feedback_id`, `outcome`, `summary`, `duration_secs`, timestamps). Auditable |
+| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 EAT (Africa/Nairobi), max 3 attempts. Each attempt calls the agent's **`POST /v1/calls`** (`purpose: survey`, `appointment_id`, `patient_phone`, `language`, `reference` = your attempt id). Retry on `no_answer` / `busy`. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
+| Config | `services.voice_agent.url`, `.api_key` (= agent `AGENT_API_KEY`), `.webhook_secret` (= agent `VOICE_WEBHOOK_SECRET`) |
 
 ## 3. Endpoints the agent calls
 

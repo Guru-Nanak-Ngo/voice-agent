@@ -321,7 +321,7 @@ async def _confirm(args: FlowArgs, fm: FlowManager):
                 hold_id=ctx.hold.id,
                 patient_id=ctx.patient.id,
                 reason=fm.state.get("visit_reason"),
-                call_id=ctx.session.call_id,
+                call_id=ctx.session.id,
             )
     except SlotUnavailable:
         return {"booked": False, "message": "The hold expired; find slots again."}, _slots_node()

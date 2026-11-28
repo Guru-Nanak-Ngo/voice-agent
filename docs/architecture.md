@@ -1,115 +1,98 @@
 # Architecture
 
-Status: **Draft** · Last checked against `backend@fa281a8`
+Status: **Draft** · Updated 2026-11-29: **the voice agent owns VoIP** · Checked against `backend@dd3c4fd`
 
 ## Responsibilities
 
-| Concern | Backend (Laravel) | Voice agent (Python) |
+| Concern | Voice agent (Python) | Backend (Laravel) |
 |---|---|---|
-| Kenyan (+254) phone numbers, provider account (Telnyx / Twilio recommended) | ✅ owns | — |
-| Provider webhooks (incoming call, call status) | ✅ receives | — |
-| Call records (`calls` table: direction, from/to, status, duration, recording) | ✅ owns | reports outcome via webhook |
-| Deciding **when** to call (survey scheduling, retries, calling hours, consent) | ✅ owns | — |
-| Telling the provider to dial / transfer / hang up | ✅ (provider REST API) | asks via webhook |
-| Call audio (WebSocket media stream) | — | ✅ provider connects directly to agent |
-| Speech-to-text, LLM, text-to-speech | — | ✅ |
-| Conversation logic (booking, survey) | — | ✅ |
-| Business rules (slot validity, double booking, permissions) | ✅ enforced on every REST call | never trusted locally |
-| Data (patients, appointments, feedback) | ✅ source of truth | reads/writes via REST only |
+| Phone line: SIP extension on the hospital's Asterisk PBX | ✅ registers and keeps it registered | — |
+| Answering patient calls (inbound) | ✅ answers, identifies the caller by caller ID | — |
+| Placing calls (outbound, e.g. surveys) | ✅ dials through the PBX | ✅ decides **who** and **when**, then calls `POST /v1/calls` |
+| Call audio (WebRTC: DTLS-SRTP, ICE), STT, LLM, TTS, conversation | ✅ | — |
+| Transfers to staff (reception, emergency desk) | ✅ SIP blind transfer (REFER) to an extension | — |
+| Call records and outcomes | reports them with webhooks | ✅ stores them (`POST /api/v1/voice/webhooks`) |
+| Patients, appointments, availability, feedback (source of truth) | reads/writes through the REST API only | ✅ enforces every rule |
+| Survey scheduling (24–72 h after a completed visit, consent, calling hours, retries) | — | ✅ |
 
-The agent **stores no patient data**. A session holds context only in memory for the duration of the call, and the outcome goes back to the backend.
+The agent **stores no patient data**. A call session lives in memory for the length of the call, and the outcome goes to the backend.
 
 ## Components
 
 ```
-                 ┌──────────────────────── Backend (Laravel) ────────────────────────┐
-  Patient phone  │  VoIP module                     HMS API (/api/v1)                 │
-      │          │  - provider webhooks             - patients, doctors, slots        │
-      │  PSTN    │  - calls table                   - appointments, feedback          │
-      ▼          │  - survey scheduler (queue)      - audit logs                      │
-┌─────────────┐  │  - /api/v1/voice/webhooks  ◄──────────────┐                        │
-│  Telephony  │◄─┤    (receives agent events)                │                        │
-│  provider   │  └──────┬──────────────────────────▲──────────┼────────────────────────┘
-│ (Telnyx...) │         │ 1. POST /v1/sessions     │ REST     │ signed webhooks
-└──────┬──────┘         ▼   (agent API key)        │ (Bearer, │ (HMAC)
-       │          ┌─────────────────────────── Voice agent (Python, FastAPI + Pipecat) ─┐
-       │  2. WSS  │  /v1/sessions   /v1/media/{session}   flows: booking, survey         │
-       └─────────►│  STT (ElevenLabs) → LLM (Gemini) → TTS (ElevenLabs) + LLM triage     │
-     audio stream └─────────────────────────────────────────────────────────────────────┘
+   Patient phone ──PSTN/SIP trunk──► Asterisk PBX (api.techlup.co.ke)
+                                          │  SIP over WSS  (wss://…:8089/ws), extension 100101
+                                          │  WebRTC media  (DTLS-SRTP + ICE, Opus/PCMU)
+                                          ▼
+   ┌──────────────────────── Voice agent (Python: FastAPI + Pipecat) ────────────────────────┐
+   │ telephony/ua.py    SIP user agent: REGISTER, INVITE/ACK/BYE/CANCEL, REFER, OPTIONS      │
+   │ telephony/media.py WebRTC answer (aiortc) → Pipecat SmallWebRTCTransport                │
+   │ telephony/service  CallManager: call ↔ session ↔ conversation, transfers, hang-up       │
+   │ pipeline/bot.py    STT (ElevenLabs) → emergency triage (Gemini) → LLM (Gemini) → TTS     │
+   │ api/routes.py      /v1/health, POST /v1/calls, GET /v1/calls/{id}, …/hangup              │
+   └───────────────┬───────────────────────────────────────────────▲──────────────────────────┘
+       REST (Bearer service token, X-Request-Id = session id)      │  POST /v1/calls (Bearer AGENT_API_KEY)
+       signed webhooks (HMAC) ─────────────────────────┐            │
+                                                        ▼            │
+                                    ┌──────────── Backend (Laravel HMS) ───────────┐
+                                    │ patients, availability, appointments, fees    │
+                                    │ /api/v1/voice/webhooks, survey scheduler      │
+                                    └───────────────────────────────────────────────┘
 ```
 
 ## Inbound call (patient calls the hospital to book)
 
 ```
-Patient      Provider            Backend                       Voice agent
-  │  dials ──►│                     │                               │
-  │           │── incoming webhook ─►│ create calls row             │
-  │           │                     │ lookup caller by phone        │
-  │           │                     │── POST /v1/sessions ─────────►│ purpose=booking
-  │           │                     │◄─ 201 {session_id, stream_url}│
-  │           │◄─ TwiML / XML / applet response with stream_url     │
-  │           │──────── WebSocket media (wss://agent/v1/media/vs_…?token=…) ──►│
-  │◄═══════════════════ conversation (audio both ways) ════════════════════════│
-  │           │                     │◄── GET /patients?phone=… ─────│ (Bearer service token,
-  │           │                     │◄── GET /doctors/{id}/slots ───│  X-Request-Id = session_id)
-  │           │                     │◄── POST /appointments/holds ──│
-  │           │                     │◄── POST /appointments ────────│
-  │           │                     │◄── webhook session.ended ─────│ outcome, summary
-  │           │◄─ hang up ──────────│ (or agent closes the stream)  │
+Patient → PBX       PBX → Vinita (SIP/WSS)              Vinita → Backend
+  dials  ─────────► INVITE (SDP offer)
+                    ◄── 100 Trying, 180 Ringing
+                    ◄── 200 OK (SDP answer)  ──────────► webhook session.started (caller_id, patient_phone)
+                    ─── ACK
+  ◄══════════ conversation (WebRTC audio) ══════════►  GET /patients?q=…, GET /availability, POST /appointments …
+                    ◄── BYE (Vinita ends)  or  BYE ──►  webhook session.ended (outcome, summary)
 ```
 
-The backend must answer the provider's incoming-call webhook quickly: Twilio, for example, times out after about 15 s. `POST /v1/sessions` returns in under 300 ms. It only reserves a session, and the AI pipeline starts when the media WebSocket connects.
+Caller ID (for example `0712000003`) is normalised to `+254712000003` and used to look the patient up. A caller ID that isn't a Kenyan mobile, such as an internal extension, starts the call without a known patient.
 
 ## Outbound call (post-visit survey)
 
 ```
-Backend scheduler (queue job)                 Provider              Voice agent
-  │ appointment completed ≥ 24h ago, consent, calling hours, attempts < 3
-  │── POST /v1/sessions purpose=survey, appointment_id ──────────────────────►│
-  │◄─ 201 {session_id, stream_url} ───────────────────────────────────────────│
-  │── provider "make call" API with stream_url ──►│── rings patient          │
-  │                                               │── WebSocket media ───────►│
-  │◄── POST /appointments/{id}/feedback ──────────────────────────────────────│
-  │◄── webhook escalation.raised (low score / complaint / health concern) ────│
-  │◄── webhook session.ended (outcome: completed | declined | no_answer …) ───│
+Backend scheduler                         Vinita                                PBX / patient
+  POST /v1/calls {purpose: survey, …} ──► 201 {session_id, status: pending}
+                                          INVITE sip:0712000003@pbx (no SDP) ─► rings the patient
+                                          ◄── 200 OK (SDP offer)
+                                          ACK (SDP answer) ───────────────────►
+                                          webhook session.started ───► backend
+                                          ◄════════ survey conversation ═══════►
+                                          POST /appointments/{id}/feedback ──► backend
+                                          BYE ─────────────────────────────────►
+                                          webhook session.ended (completed | no_answer | busy | declined …)
 ```
 
-If the patient doesn't answer, no WebSocket ever connects. The session expires after `connect_timeout_secs` (120 s default), and the agent sends `session.ended` with `outcome: "not_connected"`. The backend's own call-status webhook from the provider is the authority on no-answer and busy.
+Outgoing INVITEs use a *late offer*: Asterisk sends the SDP offer in its 200 OK and Vinita answers in the ACK. The dial string is configurable (`SIP_DIAL_FORMAT`: `{local}` → `0712000003`, `{msisdn}` → `254712000003`, `{number}` → `+254712000003`) to match the PBX dialplan.
 
 ## Transfer to a human
 
-The agent can't transfer the call itself, because the backend owns the call. It sends `transfer.requested` (see [webhooks.md](webhooks.md)). The backend calls the provider's transfer API (Twilio `<Dial>` update, Exotel connect applet, Plivo transfer), the media WebSocket closes, and the agent ends the session with `outcome: "transferred"`.
+When the caller asks for a person, or an emergency is detected, Vinita finishes speaking first, for example the 999/112 guidance. Then she sends a **SIP REFER** (blind transfer) to the configured extension (`SIP_TRANSFER_RECEPTION`, `SIP_TRANSFER_EMERGENCY`, `SIP_TRANSFER_NURSE`). Asterisk connects the caller and ends Vinita's leg. The backend is told with the `transfer.requested` webhook (informational). If no extension is configured, Vinita gives guidance only.
 
-## Provider stream URLs
+## PBX requirements (Asterisk)
 
-The `stream_url` returned by `POST /v1/sessions` goes into the provider's stream instruction:
-
-| Provider | Kenya | Where it goes | Audio |
-|---|---|---|---|
-| **Telnyx** (recommended) | Kenyan DIDs on a SIP trunk, sold as "AI-ready" | `stream_url` with bidirectional streaming on call answer / dial | PCMU 8 kHz |
-| **Twilio** | Kenyan local numbers (regulatory bundle required) | `<Connect><Stream url="{stream_url}"/></Connect>` | μ-law 8 kHz |
-| Plivo / Exotel | India-focused; supported by the code but not recommended for Kenya | Plivo `<Stream bidirectional="true">`, Exotel Voicebot applet | 8 kHz |
-
-**Africa's Talking** is the most common Kenyan voice API, but its voice product is XML-driven (`<Say>`, `<Play>`, `<Dial>`) and we found no raw-audio WebSocket stream. Using it would mean SIP into a SIP-to-WebSocket gateway such as jambonz (Pipecat has a jambonz serializer). That isn't built yet. Confirm with Africa's Talking before choosing it.
-
-The agent detects the provider from the first WebSocket message (Pipecat `parse_telephony_websocket`). `provider` in the session request must match the detected provider, or the agent closes the socket.
-
-## Environments
-
-| Env | Agent URL | Backend URL |
-|---|---|---|
-| local | `http://localhost:8100` (expose with a tunnel such as ngrok for provider WebSockets) | `http://localhost:8000` |
-| production | TBD | `https://nanak-api.techlup.co.ke` |
-
-The agent's `PUBLIC_WS_BASE_URL` must be reachable by the provider (`wss://`). The backend's `/api/v1/voice/webhooks` must be reachable by the agent.
+| Item | Value / note |
+|---|---|
+| Endpoint | `100101` (PJSIP), `webrtc=yes` (DTLS-SRTP, ICE, AVPF, rtcp-mux), transport `transport-wss` |
+| WebSocket | `wss://api.techlup.co.ke:8089/ws` (Asterisk HTTP server, `res_http_websocket`) |
+| Codecs | Opus preferred, PCMU/PCMA fine. The agent resamples to 16 kHz |
+| Dialplan | Calls to `100101` reach Vinita. Calls **from** `100101` can dial Kenyan mobiles (format = `SIP_DIAL_FORMAT`) and the transfer extensions |
+| Caller ID | Outbound calls should present the hospital's number, not the extension's display name |
+| Verified | 2026-11-29: REGISTER with digest auth → 200 OK (Asterisk 22.5.2). The service stays registered and refreshes every ~4 min |
 
 ## Security summary
 
 | Direction | Mechanism |
 |---|---|
-| Backend → agent HTTP | `Authorization: Bearer <AGENT_API_KEY>` (shared secret, rotated by env) |
-| Provider → agent WebSocket | One-time `token` query parameter, bound to the session, valid until the session connects or expires |
+| Backend → agent HTTP | `Authorization: Bearer <AGENT_API_KEY>` (shared secret) |
+| Agent ↔ PBX | SIP over **WSS** (TLS) with digest auth. Media is **DTLS-SRTP**. Credentials live only in the agent's `.env` |
 | Agent → backend REST | Sanctum token of a service user with role `voice_agent` |
-| Agent → backend webhooks | `X-Voice-Signature` HMAC-SHA256 with `VOICE_WEBHOOK_SECRET`, plus timestamp replay window |
+| Agent → backend webhooks | `X-Voice-Signature` HMAC-SHA256 with `VOICE_WEBHOOK_SECRET`, plus a timestamp replay window |
 
-Privacy (Kenya Data Protection Act 2019, see research.md §5): health data is *sensitive personal data*. The agent states at the start of every call that it is an AI assistant. It never logs raw transcripts with phone numbers or names unredacted, and it sends recordings and transcripts only to the backend. Call audio is processed by ElevenLabs (STT/TTS), and transcripts by Google Gemini (conversation and emergency triage). Their data processing terms and region (ElevenLabs offers data-residency and zero-retention options) need to be confirmed. Sending sensitive data abroad (ElevenLabs and LLM servers are outside Kenya) needs a lawful basis under the DPA's cross-border rules, and may need explicit consent and ODPC approval.
+Privacy (Kenya Data Protection Act 2019, see research.md §5): Vinita says at the start of every call that she is an AI assistant. Call audio is processed by ElevenLabs (STT/TTS) and transcripts by Google Gemini, both outside Kenya. The cross-border basis must be confirmed before go-live.

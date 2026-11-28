@@ -2,12 +2,13 @@
 
 from datetime import date, timedelta
 
-from conftest import FakeFlowManager, RecordingEvents, make_session
 from voice_agent.backend.mock import DEMO_SURVEY_APPOINTMENT_ID, MockBackend
 from voice_agent.flows import booking, survey
 from voice_agent.flows.common import report_emergency, transfer_to_human
 from voice_agent.flows.context import CallContext, SurveyAnswers
 from voice_agent.sessions.models import Outcome
+
+from conftest import FakeFlowManager, RecordingEvents, make_session
 
 
 def _ctx(purpose="booking", events=None, **kw):
@@ -104,7 +105,7 @@ def test_escalation_rules():
 
 
 async def test_transfer_handles_no_staff_available():
-    ctx = _ctx(events=RecordingEvents(status=409))
+    ctx = _ctx()  # no transfer extensions configured
     result, node = await transfer_to_human({"reason": "caller_request"}, FakeFlowManager(ctx))
     assert result["transferred"] is False and node is None and ctx.outcome is None
 
@@ -117,7 +118,14 @@ async def test_emergency_requests_transfer_and_ends():
     assert ctx.emergency and node["post_actions"] == [{"type": "end_conversation"}]
     _, again = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
     assert len(events.sent) == 1  # transfer requested only once
-    assert ctx.outcome is Outcome.TRANSFERRED
+    assert ctx.pending_transfer is None  # no emergency extension configured: advice only
+
+
+async def test_emergency_with_configured_desk_queues_transfer():
+    ctx = _ctx()
+    ctx.transfer_targets = {"emergency_desk": "2999", "reception": "2000"}
+    await report_emergency({"symptoms": "not breathing"}, FakeFlowManager(ctx))
+    assert ctx.pending_transfer == "emergency_desk" and ctx.outcome is Outcome.TRANSFERRED
 
 
 async def test_agent_introduces_herself_as_vinita():

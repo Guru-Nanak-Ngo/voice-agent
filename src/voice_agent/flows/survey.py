@@ -189,7 +189,7 @@ async def save_survey(ctx: CallContext) -> bool:
                 cleanliness_rating=sv.cleanliness_rating,
                 comment=sv.comment,
                 health_concern=sv.health_concern,
-                call_id=ctx.session.call_id,
+                call_id=ctx.session.id,
                 language=ctx.lang,
             ),
         )

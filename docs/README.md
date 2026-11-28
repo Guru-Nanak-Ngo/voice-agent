@@ -1,6 +1,6 @@
 # Guru Nanak HMS: Voice Agent Service Documentation
 
-The voice agent is a **Python service that the backend uses**. The backend owns VoIP (phone numbers, the telephony provider account, call records, when to call). The voice agent owns the conversation: it listens to the call audio, talks to the patient, and uses the backend API to book appointments and save survey answers.
+The voice agent, **Vinita**, is a **Python service that owns the hospital's AI phone line**. She is a SIP extension on the hospital's Asterisk PBX: she answers patients' calls, places outbound calls (such as post-visit surveys) when the backend asks, talks to the patient, and uses the backend API to book appointments and save survey answers. The backend decides *who to call and when*, and keeps the records.
 
 **Backend developers: start here.** These docs are the contract between the two services, in the same way `backend/docs/` is the contract we follow.
 
@@ -34,7 +34,8 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 
 | Area | Status |
 |---|---|
-| Agent API (`/v1/sessions`, media WebSocket) | **Draft**: scaffolded in `src/voice_agent/api/` |
+| Agent API (`POST /v1/calls`, `GET /v1/calls/{id}`) | **Draft**: implemented in `src/voice_agent/api/` |
+| Phone line (SIP/WebRTC on Asterisk) | **Working**: registers as extension 100101 (verified 2026-11-29). Live call test pending |
 | Webhooks | **Draft**: signer implemented, events defined |
-| Backend endpoints for the agent | **Proposed**: none exist in backend yet (checked `backend@fa281a8`) |
+| Backend endpoints for the agent | **Partly built** in `backend@dd3c4fd` (patients, availability, appointments, fees). Agent client not yet aligned. Still missing: `voice_agent` role, feedback, voice webhooks |
 | Booking & survey conversation | Scaffolded on mock backend |
