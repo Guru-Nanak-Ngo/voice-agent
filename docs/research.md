@@ -81,6 +81,11 @@ See [architecture.md](architecture.md) for the integration design.
   - TTS `eleven_v4_turbo`: English and Kiswahili greetings each took 1.7–2.7 s via REST. Through Pipecat's streaming `ElevenLabsDialogueTTSService` at 8 kHz, a Kiswahili sentence came back as 16 chunks / 8.2 s of audio with no errors. Samples are in `samples/` (gitignored). **Voice approved by the project owner on 2026-11-29** after listening to the English and Kiswahili samples, including the 8 kHz phone versions.
   - STT: Scribe turned Vinita's own 8 kHz audio back into text almost perfectly, in Kiswahili ("kidigitali" for "kidijitali"; the streaming service gave "Polisana" for "Pole sana") and in English. Auto-detect was only 0.52 confident on Kiswahili (0.96 on English), so **the backend should pass `language` whenever it knows the patient's preference.**
   - The ElevenLabs key is restricted (no `user_read`). That's fine: the agent only needs TTS and STT.
+- **Phone-call speech recognition fixes (2026-11-29, from a live call that only caught "Eee, hello?" / "Alô?"):** reproduced with a quiet 8 kHz Kiswahili caller and no language set. Scribe's open auto-detection transcribed it as **Ukrainian/Serbian** ("Хабари." "Він лягнув…"). Two fixes:
+  1. Scribe is always given a primary language (the call's, else `STT_DEFAULT_LANGUAGE=sw`), with the other Kenyan language as `secondary_languages`, so it never guesses among all languages.
+  2. The pause that ends a sentence went from Pipecat's 0.2 s to 0.8 s (`VAD_STOP_SECS`). 0.2 s chopped phone speech into fragments ("Vina langu." / "12:00.") that lost the context of dates and numbers.
+
+  After the fixes, the same caller came out as "Habari, vina langu ni Wanjiku Kamau na nilizaliwa tarehe kumi na mbili, mwezi wa nne, mwaka elfu moja mia tisa tisini.", and `register_patient(1990-04-12)` ran. English: "My name is Peter Opieno… born on the 3rd of March, 1988". Names are still the weakest part.
 - **Swahili clock:** Kiswahili times run 6 hours behind (10:30 = *saa nne na nusu asubuhi*). `flows/timefmt.py` converts them in code, and function results carry `say.sw`. Live check: given 10:30 / 11:00 / 11:45 slots, Vinita (flash-lite) offered *saa nne na nusu asubuhi, saa tano asubuhi, au saa sita kasorobo mchana*.
 - To check: Kiswahili/Sheng accuracy on real calls, and end-to-end latency with v4_turbo.
 

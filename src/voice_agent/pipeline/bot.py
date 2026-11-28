@@ -24,7 +24,7 @@ from voice_agent.flows.common import emergency_node, global_functions, start_eme
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.survey import create_survey_flow
 from voice_agent.pipeline.processors import AudioLevelTap, ConsoleTap, EmergencyTriage
-from voice_agent.pipeline.services import build_llm, build_stt, build_triage, build_tts
+from voice_agent.pipeline.services import build_llm, build_stt, build_triage, build_tts, vad_params
 from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Purpose, TranscriptLine
 
@@ -40,7 +40,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
     stt, tts, llm = build_stt(settings, session.language), build_tts(settings, session.language), build_llm(settings)
     context = LLMContext()
     aggregators = LLMContextAggregatorPair(
-        context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer())
+        context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(params=vad_params(settings)))
     )
 
     async def _on_emergency(result: TriageResult) -> None:

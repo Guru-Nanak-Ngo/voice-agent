@@ -36,18 +36,36 @@ def tts_model_for(settings: Settings, language: Language | None) -> str:
     return model
 
 
+# ISO-639-3 codes Scribe accepts for its primary / secondary languages.
+SCRIBE_CODES = {Language.EN: "eng", Language.SW: "swa"}
+
+
 def build_stt(settings: Settings, language: Language | None):
     from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
 
-    # Scribe v2 Realtime: English, Swahili. Unknown language → auto-detect per utterance.
-    # Commit strategy stays MANUAL so turns follow our Silero VAD.
+    # Never let Scribe guess among all languages: on quiet 8 kHz phone audio, open auto-detection heard
+    # Kiswahili as Ukrainian/Serbian (2026-11-29). Primary = the call's language (or STT_DEFAULT_LANGUAGE);
+    # the other Kenyan language stays allowed as secondary, because callers code-switch.
+    primary = language or Language(settings.stt_default_language)
+    secondary = [code for lang, code in SCRIBE_CODES.items() if lang is not primary]
     return ElevenLabsRealtimeSTTService(
         api_key=settings.elevenlabs_api_key.get_secret_value(),
-        include_language_detection=language is None,
+        include_language_detection=True,
         settings=ElevenLabsRealtimeSTTService.Settings(
-            model=settings.elevenlabs_stt_model, **_given(language=PIPECAT_LANGUAGE.get(language))
+            model=settings.elevenlabs_stt_model, language=PIPECAT_LANGUAGE[primary], secondary_languages=secondary
         ),
     )
+
+
+def vad_params(settings: Settings):
+    """Voice-activity detection tuned for phone calls.
+
+    Each detected pause commits a transcript to Scribe. Pipecat's default 0.2 s pause chopped phone speech
+    into fragments ("Vina langu." / "12:00."), and Kiswahili dates and numbers lost their context.
+    """
+    from pipecat.audio.vad.vad_analyzer import VADParams
+
+    return VADParams(stop_secs=settings.vad_stop_secs, min_volume=settings.vad_min_volume)
 
 
 def build_tts(settings: Settings, language: Language | None):

@@ -81,6 +81,15 @@
   .thought.end { border-left-color: var(--muted); background: var(--chip); }
   .thought .d { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
 
+  .dial { width: 100%; text-align: left; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .dial h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+  .dial label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+  .dial input, .dial select { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  .dial-row { display: flex; gap: 8px; } .dial-row > div { flex: 1; min-width: 0; }
+  .dial button { margin-top: 12px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--vinita); color: #fff; font: 600 14px var(--font); cursor: pointer; }
+  .dial button:disabled { opacity: .55; cursor: wait; }
+  .dial-msg { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 16px; }
+  .dial-msg.err { color: var(--danger); }
   #gate { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
   #gate .panel { max-width: 400px; width: 100%; padding: 18px; }
   #gate input { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; margin: 8px 0; }
@@ -109,6 +118,21 @@
       <ul id="calls"><li style="cursor:default;color:var(--muted)">No calls yet</li></ul>
       <label class="follow"><input type="checkbox" id="follow" checked> Follow the live call</label>
     </div>
+    <form class="dial" id="dial" autocomplete="off">
+      <h3>Call a patient</h3>
+      <label for="d-phone">Phone number</label>
+      <input id="d-phone" inputmode="tel" placeholder="0712 345 678" required>
+      <div class="dial-row">
+        <div><label for="d-purpose">Call type</label>
+          <select id="d-purpose"><option value="survey">Post-visit survey</option><option value="booking">Booking</option></select></div>
+        <div><label for="d-lang">Language</label>
+          <select id="d-lang"><option value="">Not sure</option><option value="sw">Kiswahili</option><option value="en">English</option></select></div>
+      </div>
+      <div id="d-appt-wrap"><label for="d-appt">Appointment ID (the visit to ask about)</label>
+        <input id="d-appt" value="01jdr1aaaaaaaaaaaaaaaaaaaa"></div>
+      <button type="submit" id="d-go">Call</button>
+      <div class="dial-msg" id="d-msg" role="status"></div>
+    </form>
   </section>
 
   <section class="panel">
@@ -333,6 +357,28 @@ function makeWave(canvasId, labelId, colorVar) {
 const waves = { agent: makeWave("wave-agent", "lvl-agent", "--vinita"), caller: makeWave("wave-caller", "lvl-caller", "--caller") };
 let last = performance.now();
 (function frame(now) { const dt = Math.min(0.25, (now - last) / 1000); last = now; waves.agent.tick(dt); waves.caller.tick(dt); requestAnimationFrame(frame); })(last);
+
+// ---- outbound call ---------------------------------------------------------------------
+const purposeSel = $("d-purpose");
+purposeSel.onchange = () => { $("d-appt-wrap").hidden = purposeSel.value !== "survey"; };
+$("dial").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const msg = $("d-msg"), btn = $("d-go"); msg.className = "dial-msg"; msg.textContent = "Calling…"; btn.disabled = true;
+  const survey = purposeSel.value === "survey";
+  try {
+    const r = await fetch("/v1/calls", { method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+      body: JSON.stringify({ purpose: purposeSel.value, patient_phone: $("d-phone").value.trim(), language: $("d-lang").value || null,
+                             appointment_id: survey ? ($("d-appt").value.trim() || null) : null, reference: "console" }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = body.errors ? Object.values(body.errors).flat().join(" ") : "";
+      throw new Error(`${body.message || r.statusText}${detail ? " " + detail : ""}`);
+    }
+    selected = body.data.session_id; $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
+    msg.textContent = `Calling ${$("d-phone").value.trim()}…`; renderAll();
+  } catch (e) { msg.className = "dial-msg err"; msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+};
 
 // ---- key gate ------------------------------------------------------------------------
 $("g-go").onclick = () => { apiKey = $("g-key").value.trim(); store.set("vinita_key", apiKey); $("gate").style.display = "none"; connect(); };

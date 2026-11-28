@@ -65,3 +65,24 @@ def test_llm_and_triage_are_gemini():
     assert isinstance(llm, GoogleLLMService) and llm._settings.model == "gemini-3.5-flash-lite"
     assert isinstance(build_triage(s), GeminiTriage)
     assert build_triage(_settings(triage_enabled=False)) is None
+
+
+@pytest.mark.parametrize(
+    ("language", "primary", "secondary"),
+    [(None, "swa", ["eng"]), (Language.SW, "swa", ["eng"]), (Language.EN, "eng", ["swa"])],
+)
+def test_stt_only_considers_english_and_kiswahili(language, primary, secondary):
+    stt = build_stt(_settings(), language)
+    assert (stt._settings.language, stt._settings.secondary_languages) == (primary, secondary)
+
+
+def test_stt_default_language_is_configurable():
+    stt = build_stt(_settings(stt_default_language="en"), None)
+    assert (stt._settings.language, stt._settings.secondary_languages) == ("eng", ["swa"])
+
+
+def test_vad_waits_for_a_real_pause_on_phone_calls():
+    from voice_agent.pipeline.services import vad_params
+
+    p = vad_params(_settings())
+    assert p.stop_secs == 0.8 and p.min_volume == 0.6

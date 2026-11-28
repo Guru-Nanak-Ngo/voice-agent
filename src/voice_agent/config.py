@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     elevenlabs_api_key: SecretStr = SecretStr("")
     elevenlabs_voice_id: str = "c2o6EMV8s1tFM7gcj0mI"  # Vinita
     elevenlabs_stt_model: str = "scribe_v2_realtime"
+    # Primary speech-recognition language when a call's language is unknown ("en" or "sw"); the other is
+    # always allowed as secondary. Scribe is never left to guess among all languages.
+    stt_default_language: str = "sw"
+    # Turn-taking: pause (seconds) that ends a caller's sentence, and minimum loudness counted as speech (0-1)
+    vad_stop_secs: float = 0.8
+    vad_min_volume: float = 0.6
     # eleven_v4_turbo speaks English and Swahili. eleven_flash_v2_5 is faster but has no Swahili;
     # Swahili or unknown-language calls then fall back to eleven_v4_turbo.
     elevenlabs_tts_model: str = "eleven_v4_turbo"
