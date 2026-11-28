@@ -1,0 +1,52 @@
+# Call flows
+
+Status: **Draft** · Implemented with Pipecat Flows in `src/voice_agent/flows/`
+
+Both flows share global rules:
+
+- **Opening disclosure (every call):** "This is the Guru Nanak Hospital's automated assistant. This call may be recorded for quality." The caller can say "human" at any time.
+- **Emergency guard (every turn):** red-flag words (chest pain, can't breathe, heavy bleeding, unconscious, stroke, suicide…, in en/hi/pa) → advise calling **112** / coming to emergency, send `transfer.requested` (reason `emergency`), stop the flow.
+- **Language:** use `session.language`, else ask "English, हिंदी, ਪੰਜਾਬੀ?" and switch STT/TTS language.
+- **Never confirm what the backend has not confirmed.** Read back the details, and get a "yes" before every write.
+
+## Booking flow (inbound)
+
+```
+greeting ─► identify ─┬─► (unknown number) register_patient ─┐
+                      └─► verify_identity (DOB) ─────────────┴─► choose_intent
+choose_intent ─┬─► book:        department/doctor ─► find_slots ─► hold ─► confirm ─► create ─► wrap_up
+               ├─► reschedule:  list_upcoming ─► pick ─► find_slots ─► hold ─► confirm ─► update ─► wrap_up
+               ├─► cancel:      list_upcoming ─► pick ─► confirm ─► cancel ─► wrap_up
+               └─► other / human ─► transfer.requested (caller_request)
+wrap_up ─► "anything else?" ─► end (session.ended outcome=completed|no_action)
+```
+
+| Node | Tools (functions) the LLM may call | Backend calls |
+|---|---|---|
+| identify | `lookup_patient()` | `GET /patients?phone=` |
+| verify_identity | `verify_dob(date_of_birth)` | — (compared locally to lookup result) |
+| register_patient | `register_patient(name, date_of_birth)` | `POST /patients` |
+| choose_intent | `choose_intent(intent)` | — |
+| find_slots | `find_doctors(department, doctor_name)`, `find_slots(doctor_id, preferred_date, part_of_day)` | `GET /departments`, `/doctors`, `/doctors/{id}/slots` |
+| hold / confirm | `hold_slot(doctor_id, start_at)`, `confirm_booking(confirmed)` | `POST /appointments/holds`, `POST /appointments` |
+| reschedule / cancel | `list_upcoming()`, `pick_appointment(appointment_id)`, `cancel_appointment(confirmed)` | `GET /appointments`, `PATCH`, `POST …/cancel` |
+| any | `transfer_to_human(reason)`, `end_call()` | webhook |
+
+Slots are offered **at most 3 at a time**, spoken naturally ("Tuesday at 10:30 or 11:15 in the morning").
+
+## Survey flow (outbound)
+
+```
+greeting (name, visit date, doctor) ─► consent ("2 minutes?") ─┬─ no ─► declined ─► end (declined)
+                                                               └─ yes
+overall (1–5) ─► doctor (1–5) ─► waiting time (1–5) ─► cleanliness (1–5) ─► comment (open)
+─► health check ("are you feeling better?") ─► save ─► thank you ─► end (completed)
+```
+
+- The patient may answer in words ("very good" → 5, "theek tha" → 3). The LLM maps it, and the agent repeats the score back when it is unclear.
+- "Skip" or "don't know" → `null` for optional ratings. `overall_rating` is required: ask once more, then record 3 if the patient insists on neutral.
+- After `save` (`POST /appointments/{id}/feedback`):
+  - overall ≤ 2, or any complaint in the comment → `escalation.raised` (`low_rating` / `complaint`)
+  - patient not feeling better → `escalation.raised` (`health_concern`, high) and an offer to book a follow-up (switches to the booking flow's `find_slots`)
+- "Call me later" → `escalation.raised` (`callback_requested`) with the requested time in `note`, outcome `no_action`.
+- Target length: under 3 minutes.

@@ -1,0 +1,116 @@
+"""Nodes and functions shared by the booking and survey flows."""
+
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import Any
+
+from pipecat.flows import FlowArgs, FlowManager, FlowsFunctionSchema, NodeConfig
+
+from voice_agent.flows.context import CallContext
+from voice_agent.safety.emergency import EMERGENCY_MESSAGE
+from voice_agent.sessions.models import Outcome
+
+Handler = Callable[[FlowArgs, FlowManager], Awaitable[tuple[Any, NodeConfig | None]]]
+
+LANGUAGE_NAMES = {"en": "English", "hi": "Hindi (हिंदी)", "pa": "Punjabi (ਪੰਜਾਬੀ, Gurmukhi)"}
+
+
+def ctx_of(fm: FlowManager) -> CallContext:
+    return fm.state["ctx"]
+
+
+def fn(
+    name: str, description: str, handler: Handler, properties: dict | None = None, required: list[str] | None = None
+) -> FlowsFunctionSchema:
+    return FlowsFunctionSchema(
+        name=name,
+        description=description,
+        properties=properties or {},
+        required=required or [],
+        handler=handler,
+    )
+
+
+def task(text: str) -> list[dict]:
+    return [{"role": "developer", "content": text}]
+
+
+def role_message(ctx: CallContext, purpose_prompt: str) -> str:
+    today = datetime.now().astimezone().strftime("%A %d %B %Y")
+    return (
+        "You are the voice assistant of Guru Nanak Hospital, speaking with a patient on the phone. "
+        f"Today is {today} (India Standard Time). "
+        f"Speak {LANGUAGE_NAMES.get(ctx.lang, 'English')}; if the caller clearly prefers another of "
+        "English, Hindi or Punjabi, switch to it. Keep every reply to one or two short spoken sentences: "
+        "no lists, no markdown, no emojis. Say dates and times naturally. Never give medical advice or "
+        "diagnoses. Never claim something is booked or saved unless a function result confirmed it. "
+        "If the caller asks for a human, call transfer_to_human. If the caller describes an emergency "
+        "(chest pain, breathing trouble, heavy bleeding, unconsciousness, stroke signs, self-harm), "
+        "call report_emergency immediately.\n\n" + purpose_prompt
+    )
+
+
+def end_node(message: str = "Thank the caller warmly and say goodbye in one sentence.") -> NodeConfig:
+    return {
+        "name": "end",
+        "task_messages": task(message),
+        "functions": [],
+        "post_actions": [{"type": "end_conversation"}],
+    }
+
+
+async def request_transfer(ctx: CallContext, reason: str, note: str, target: str = "reception") -> bool:
+    resp = await ctx.events.send("transfer.requested", ctx.session, {"target": target, "reason": reason, "note": note})
+    ok = resp is not None and resp.status_code < 300
+    if ok:
+        ctx.outcome = Outcome.TRANSFERRED
+    return ok
+
+
+async def transfer_to_human(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    if await request_transfer(ctx, args.get("reason", "caller_request"), args.get("note", "")):
+        return {"transferred": True}, end_node("Tell the caller you are connecting them to a staff member now.")
+    return {"transferred": False, "message": "No staff available right now."}, None
+
+
+async def report_emergency(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    await request_transfer(ctx, "emergency", f"Caller reports: {args.get('symptoms', '')}", target="emergency_desk")
+    return {"advice_given": True}, {
+        "name": "emergency",
+        "task_messages": task(
+            "Say exactly this, then stop: " + EMERGENCY_MESSAGE.get(ctx.lang, EMERGENCY_MESSAGE["en"])
+        ),
+        "functions": [],
+        "post_actions": [{"type": "end_conversation"}],
+    }
+
+
+async def end_call(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    ctx.outcome = ctx.outcome or Outcome.NO_ACTION
+    return {"ending": True}, end_node()
+
+
+def global_functions() -> list[FlowsFunctionSchema]:
+    return [
+        fn(
+            "transfer_to_human",
+            "Transfer the call to hospital staff when the caller asks for a person or you cannot help.",
+            transfer_to_human,
+            {
+                "reason": {"type": "string", "enum": ["caller_request", "agent_unable", "complaint"]},
+                "note": {"type": "string", "description": "One-line summary for the staff member."},
+            },
+            ["reason"],
+        ),
+        fn(
+            "report_emergency",
+            "The caller describes a medical emergency.",
+            report_emergency,
+            {"symptoms": {"type": "string"}},
+            ["symptoms"],
+        ),
+        fn("end_call", "The caller wants to end the call or has nothing else.", end_call),
+    ]

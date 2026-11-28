@@ -1,0 +1,129 @@
+"""FastAPI app factory and entrypoint (`voice-agent` / `python -m voice_agent.main`)."""
+
+import asyncio
+import contextlib
+import sys
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI
+from loguru import logger
+
+from voice_agent.api import envelope
+from voice_agent.api.routes import router
+from voice_agent.backend import HttpBackend, MockBackend
+from voice_agent.config import Settings, get_settings
+from voice_agent.events.webhooks import WebhookSender
+from voice_agent.sessions.models import CallSession, Outcome
+from voice_agent.sessions.store import SessionStore
+
+SWEEP_INTERVAL_SECS = 5
+
+
+def _default_call_runner():
+    from voice_agent.pipeline.bot import run_call  # imported lazily: heavy (VAD model, providers)
+
+    return run_call
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    call_runner: Callable[..., Awaitable[None]] | None = None,
+    http_client: httpx.AsyncClient | None = None,
+    webhook_retry_delays=(1, 5, 25),
+) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        client = http_client or httpx.AsyncClient()
+        mock = MockBackend() if settings.backend_mode == "mock" else None
+        app.state.events = WebhookSender(
+            settings.webhook_url,
+            settings.voice_webhook_secret.get_secret_value(),
+            client,
+            retry_delays=webhook_retry_delays,
+        )
+        app.state.backend_for = (
+            (lambda _sid: mock)
+            if mock
+            else (
+                lambda sid: HttpBackend(
+                    client,
+                    base_url=settings.backend_url,
+                    token=settings.backend_token.get_secret_value(),
+                    request_id=sid,
+                )
+            )
+        )
+
+        async def finish(session: CallSession, outcome: Outcome) -> None:
+            if not app.state.store.end(session, outcome):
+                return
+            data = {
+                "outcome": outcome.value,
+                "duration_secs": int((session.ended_at - session.connected_at).total_seconds())
+                if session.connected_at and session.ended_at
+                else 0,
+                "language": session.language.value if session.language else None,
+                "patient_id": session.patient_id,
+                "appointment_ids": session.appointment_ids,
+                "feedback_id": session.feedback_id,
+                "summary": session.summary,
+            }
+            if settings.send_transcripts:
+                data["transcript"] = [
+                    {"role": t.role, "text": t.text, "at": t.at.isoformat()} for t in session.transcript
+                ]
+            await app.state.events.send("session.ended", session, data)
+
+        app.state.finish = finish
+
+        async def sweeper():
+            while True:
+                await asyncio.sleep(SWEEP_INTERVAL_SECS)
+                for s in app.state.store.sweep():
+                    # store.sweep already marked them ended; send the webhook directly
+                    await app.state.events.send(
+                        "session.ended", s, {"outcome": Outcome.NOT_CONNECTED.value, "duration_secs": 0}
+                    )
+
+        task = asyncio.create_task(sweeper())
+        logger.info(f"voice agent up: backend_mode={settings.backend_mode}")
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            if http_client is None:
+                await client.aclose()
+
+    app = FastAPI(
+        title=settings.app_name, version="v1", lifespan=lifespan, docs_url="/v1/docs", openapi_url="/v1/openapi.json"
+    )
+    app.state.settings = settings
+    app.state.store = SessionStore(
+        connect_timeout_secs=settings.session_connect_timeout_secs,
+        retention_secs=settings.session_retention_secs,
+        max_concurrent=settings.max_concurrent_sessions,
+    )
+    app.state.call_runner = call_runner or _default_call_runner()
+    envelope.install(app)
+    app.include_router(router)
+    return app
+
+
+def run() -> None:
+    import uvicorn
+
+    settings = get_settings()
+    logger.remove()
+    logger.add(sys.stderr, level=settings.log_level)
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+
+
+if __name__ == "__main__":
+    run()

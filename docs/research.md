@@ -54,7 +54,9 @@ A survey fits a **fixed, state-machine flow** better than a free-form agent: eve
 | Vapi | Managed | Built in | Fastest to prototype. Less control, per-minute cost, data leaves our infrastructure |
 | Retell | Managed | Built in | No-code focus. Least flexible |
 
-**Recommendation: LiveKit Agents (Python), self-hosted worker,** with two agents (booking, survey) and a shared tools layer that calls the backend. Reasons: native outbound SIP for surveys, first-class handoff between agents, warm transfer to reception, and full ownership of patient data, which matters under DPDP (see §5). Pipecat is an equally valid choice. If we pick it, the same project structure applies, with `flows/` in place of `agents/`.
+**Decision (updated 2026-11-28): Pipecat (Python) as a FastAPI service.** The backend owns VoIP: numbers, the provider account, dialing, transfers. So the agent doesn't need its own SIP/WebRTC stack. It only needs to accept the provider's media-stream WebSocket. Pipecat does that natively: `FastAPIWebsocketTransport`, plus built-in serializers for Exotel, Twilio, Plivo, Telnyx, Vonage and Jambonz, and `parse_telephony_websocket` to detect the provider. Pipecat Flows (core `pipecat.flows` since 1.5) fits the fixed survey script and the booking state machine. Pinned version: `pipecat-ai==1.17.0`. LiveKit Agents was the earlier pick, when we assumed the agent would own telephony.
+
+See [architecture.md](architecture.md) for the integration design.
 
 ## 4. Language & speech providers (India: Hindi / Punjabi / English)
 
@@ -105,6 +107,8 @@ The agent will follow the backend conventions: the `/api/v1` envelope, `Accept: 
 Until these endpoints land, the agent can be built against a **mock backend client** that follows the same contracts.
 
 ## 7. Proposed project structure
+
+> Superseded: the implemented layout is in the repository [README](../README.md#project-structure). The original proposal is kept below for reference.
 
 ```
 voice-agent/

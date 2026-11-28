@@ -1,0 +1,156 @@
+# What the voice agent needs from the backend
+
+Status: **Proposed**, for the backend team · Checked against `backend@4b802b2`
+
+Today the backend has auth, users, roles/permissions and audit logs. `config/rbac.php` already defines `appointments.*` and `patients.*` permissions, but **none of the endpoints below exist yet.** Until they do, the agent runs against an in-memory mock with the same shapes (`src/voice_agent/backend/mock.py`), so the field names below are what the agent already codes against. If you change one, update this doc in the same PR.
+
+All endpoints follow `backend/docs/README.md`: `/api/v1`, envelope, ULIDs, pagination, `X-Request-Id`.
+
+---
+
+## 1. Service account & role
+
+| Item | Proposal |
+|---|---|
+| Role | New `voice_agent` role in `config/rbac.php` (label "Voice Agent (service)") |
+| User | `voice.agent@gurunanak.test`, created by `RolePermissionSeeder`/`DemoUserSeeder`, role `voice_agent` |
+| Token | Sanctum token with `device_name: "voice-agent"`. **Needs no expiry or a long one.** `SANCTUM_EXPIRATION` defaults to 7 days, so either issue this token with an explicit far `expires_at`, or add an artisan command `voice-agent:token` that rotates it |
+| Audit | Every agent action is then audited with actor = Voice Agent. `X-Request-Id` = agent session id |
+
+Permissions for `voice_agent`:
+
+```
+patients.view  patients.create
+appointments.view  appointments.create  appointments.update  appointments.cancel
+doctors.view                     (new)
+feedback.create                  (new)
+```
+
+## 2. VoIP module (backend-owned)
+
+The agent doesn't call these endpoints. They describe the backend side of the integration:
+
+| Piece | Notes |
+|---|---|
+| `calls` table | `id` (ulid), `direction`, `provider`, `provider_call_sid`, `from`, `to`, `patient_id`, `appointment_id`, `purpose`, `status`, `agent_session_id`, `outcome`, `summary`, `duration_secs`, timestamps. Auditable |
+| Provider incoming-call webhook | Match caller by phone → `POST {AGENT_URL}/v1/sessions` → respond with the provider stream instruction (see architecture.md) |
+| Provider status webhook | no-answer / busy / completed → update `calls` |
+| `POST /api/v1/voice/webhooks` | Receives agent events, see [webhooks.md](webhooks.md) |
+| Survey scheduler | Queued job: completed appointments 24–72 h old, patient consented to calls, not surveyed before, 10:00–19:00 IST, max 3 attempts. **Needs the queue `worker` + `scheduler` processes back in the Procfile** |
+| Config | `services.voice_agent.url`, `.api_key`, `.webhook_secret`, provider credentials |
+
+## 3. Endpoints the agent calls
+
+### Patients
+
+**GET `/api/v1/patients?phone=+919800000003`**: exact match on E.164 phone. A family can share one phone, so this can return several patients.
+
+```json
+"data": [
+  { "id": "01jdq5…", "name": "Gurpreet Kaur", "phone": "+919800000003", "date_of_birth": "1985-04-12",
+    "gender": "female", "preferred_language": "pa", "voice_calls_consent": true }
+]
+```
+
+The agent verifies identity by asking for date of birth (or full name when there are several matches) before revealing or changing anything.
+
+**POST `/api/v1/patients`**: minimal registration for new callers.
+
+| Field | Rules |
+|---|---|
+| `name` | required |
+| `phone` | required, E.164 |
+| `date_of_birth` | required, date |
+| `gender` | optional |
+| `preferred_language` | optional `en`\|`hi`\|`pa` |
+| `source` | `voice_agent` |
+
+### Doctors & availability
+
+**GET `/api/v1/departments`**: `[{ "id", "name" }]`. The agent maps "skin doctor" to Dermatology.
+
+**GET `/api/v1/doctors?department_id=&search=`**
+
+```json
+"data": [ { "id": "01jd…", "name": "Dr. Asha Kaur", "department": { "id": "01jd…", "name": "General Medicine" }, "languages": ["en","hi","pa"] } ]
+```
+
+**GET `/api/v1/doctors/{id}/slots?from=2026-12-01&to=2026-12-03`**: free slots only.
+
+```json
+"data": [ { "start_at": "2026-12-02T10:30:00+05:30", "end_at": "2026-12-02T10:45:00+05:30" } ]
+```
+
+### Appointments
+
+**POST `/api/v1/appointments/holds`**: reserve a slot while the patient confirms.
+
+| Field | Rules |
+|---|---|
+| `doctor_id` | required |
+| `start_at` | required, must be a free slot |
+
+**201** → `{ "id": "01jd…", "expires_at": "…+5 min" }` · **409** slot taken.
+
+**POST `/api/v1/appointments`**
+
+| Field | Rules |
+|---|---|
+| `hold_id` | required (the hold must belong to this caller and not be expired) |
+| `patient_id` | required |
+| `reason` | optional, ≤ 500 (patient's words, summarised) |
+| `source` | `voice_agent` |
+| `call_id` | optional, backend `calls` ULID |
+
+**201** → appointment object · **409** hold expired / slot taken · **422** validation.
+
+Appointment object (used by every appointment endpoint):
+
+```json
+{
+  "id": "01jdr5…",
+  "patient": { "id": "01jdq5…", "name": "Gurpreet Kaur" },
+  "doctor": { "id": "01jd…", "name": "Dr. Asha Kaur" },
+  "department": { "id": "01jd…", "name": "General Medicine" },
+  "start_at": "2026-12-02T10:30:00+05:30",
+  "end_at": "2026-12-02T10:45:00+05:30",
+  "status": "booked",
+  "source": "voice_agent",
+  "reason": "Follow-up for fever"
+}
+```
+
+`status`: `booked` \| `checked_in` \| `completed` \| `cancelled` \| `no_show`.
+
+**GET `/api/v1/appointments?patient_id=&status=booked&from=today`**: upcoming appointments, for reschedule and cancel.
+
+**PATCH `/api/v1/appointments/{id}`**: reschedule: `{ "hold_id": "…" }` (new slot from a hold).
+
+**POST `/api/v1/appointments/{id}/cancel`**: `{ "reason": "…" }`.
+
+**GET `/api/v1/appointments/{id}`**: used at the start of a survey call (doctor, date) when the session `context` is missing.
+
+### Feedback (survey)
+
+**POST `/api/v1/appointments/{id}/feedback`**: one per appointment. A second attempt returns **409**.
+
+| Field | Type | Rules |
+|---|---|---|
+| `overall_rating` | int | required, 1–5 |
+| `doctor_rating` | int \| null | 1–5 |
+| `wait_time_rating` | int \| null | 1–5 |
+| `cleanliness_rating` | int \| null | 1–5 |
+| `comment` | string \| null | ≤ 2000, patient's own words (transcribed) |
+| `health_concern` | bool | patient says condition is worse / not improving |
+| `channel` | string | `voice` |
+| `call_id` | string \| null | |
+| `language` | string | `en`\|`hi`\|`pa` |
+
+**201** → `{ "id": "01jdr6…", … }`. The backend may also escalate on its own rules. The agent additionally sends `escalation.raised` for ratings ≤ 2, complaints and health concerns.
+
+## 4. Error handling the agent relies on
+
+- `409` for slot conflicts (hold or book) → the agent offers the next free slot.
+- `422` → the agent re-asks the specific field.
+- `401` → agent alerts ops (token expired). The caller hears "please call back shortly" and is offered a transfer.
+- `429` → agent backs off. Please exempt the `voice_agent` role from the default `throttle:api` limit, or give it a higher one: one call makes about 5–10 requests.

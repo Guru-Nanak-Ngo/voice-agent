@@ -1,0 +1,209 @@
+"""Post-visit satisfaction survey (outbound). Script: docs/call-flows.md#survey-flow-outbound."""
+
+from loguru import logger
+from pipecat.flows import FlowArgs, FlowManager, NodeConfig
+
+from voice_agent.backend.client import BackendError
+from voice_agent.backend.models import Appointment, FeedbackIn
+from voice_agent.flows.common import ctx_of, end_node, fn, role_message, task
+from voice_agent.flows.context import CallContext, SurveyAnswers
+from voice_agent.sessions.models import Outcome
+
+RATING = {"type": "integer", "minimum": 1, "maximum": 5}
+NULLABLE_RATING = {"type": ["integer", "null"], "minimum": 1, "maximum": 5}
+
+
+def escalations(a: SurveyAnswers) -> list[dict]:
+    """Which escalation.raised events a finished survey triggers (see docs/webhooks.md)."""
+    out = []
+    if a.health_concern:
+        out.append({"type": "health_concern", "severity": "high"})
+    if a.overall_rating is not None and a.overall_rating <= 2:
+        out.append({"type": "low_rating", "severity": "high" if a.overall_rating == 1 else "medium"})
+    if a.is_complaint:
+        out.append({"type": "complaint", "severity": "medium"})
+    return out
+
+
+SURVEY_PROMPT = (
+    "Purpose: a short satisfaction survey (under 3 minutes) about the patient's recent visit. "
+    'Ratings are 1 (very bad) to 5 (excellent). Map spoken answers to numbers ("very good"/"bahut '
+    'achha" = 5, "theek"/"thik si" = 3, "bad"/"kharab" = 2). If unsure, repeat the number back. '
+    "Be warm and never argue with feedback."
+)
+
+
+def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig:
+    s = ctx.session.request.context
+    name = s.get("patient_name") or appointment.patient.name
+    doctor = s.get("doctor_name") or appointment.doctor.name
+    visit = appointment.start_at.strftime("%d %B")
+    return {
+        "name": "consent",
+        "role_message": role_message(ctx, SURVEY_PROMPT),
+        "task_messages": task(
+            f"Greet {name}. Say you are Guru Nanak Hospital's automated assistant, the call may be recorded "
+            f"for quality, and you are calling about their visit to {doctor} on {visit}. Ask if they have two "
+            "minutes for a few quick questions."
+        ),
+        "functions": [
+            fn(
+                "consent_answer",
+                "Record whether the patient agrees to the survey now.",
+                _consent,
+                {
+                    "agree": {"type": "boolean"},
+                    "call_later": {"type": "boolean", "description": "Patient asks to be called at another time."},
+                    "preferred_time": {"type": "string"},
+                },
+                ["agree"],
+            )
+        ],
+    }
+
+
+async def _consent(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    if args.get("agree"):
+        return {"ok": True}, _overall_node()
+    if args.get("call_later"):
+        await ctx.events.send(
+            "escalation.raised",
+            ctx.session,
+            {
+                "type": "callback_requested",
+                "severity": "low",
+                "appointment_id": ctx.session.request.appointment_id,
+                "note": f"Call back: {args.get('preferred_time') or 'later'}",
+            },
+        )
+        ctx.outcome = Outcome.NO_ACTION
+        return {"ok": True}, end_node("Say you will call back then, thank them, and say goodbye.")
+    ctx.outcome = Outcome.DECLINED
+    return {"ok": True}, end_node("Say no problem, thank them, wish them good health, and say goodbye.")
+
+
+def _overall_node() -> NodeConfig:
+    return {
+        "name": "overall",
+        "task_messages": task("Ask: on a scale of 1 to 5, how would they rate their overall experience?"),
+        "functions": [
+            fn("record_overall_rating", "Overall experience rating.", _overall, {"rating": RATING}, ["rating"])
+        ],
+    }
+
+
+async def _overall(args: FlowArgs, fm: FlowManager):
+    ctx_of(fm).survey.overall_rating = int(args["rating"])
+    return {"ok": True}, {
+        "name": "details",
+        "task_messages": task(
+            "Thank them briefly, then ask one at a time, 1 to 5: the doctor, the waiting time, and the "
+            "cleanliness of the hospital. They may skip any. Call the function once you have all three."
+        ),
+        "functions": [
+            fn(
+                "record_detail_ratings",
+                "Ratings for doctor, waiting time, cleanliness (null if skipped).",
+                _details,
+                {
+                    "doctor_rating": NULLABLE_RATING,
+                    "wait_time_rating": NULLABLE_RATING,
+                    "cleanliness_rating": NULLABLE_RATING,
+                },
+                ["doctor_rating", "wait_time_rating", "cleanliness_rating"],
+            )
+        ],
+    }
+
+
+async def _details(args: FlowArgs, fm: FlowManager):
+    sv = ctx_of(fm).survey
+    sv.doctor_rating = args.get("doctor_rating")
+    sv.wait_time_rating = args.get("wait_time_rating")
+    sv.cleanliness_rating = args.get("cleanliness_rating")
+    return {"ok": True}, {
+        "name": "comment",
+        "task_messages": task("Ask if there is anything the hospital could do better. Listen fully."),
+        "functions": [
+            fn(
+                "record_comment",
+                "The patient's open feedback.",
+                _comment,
+                {
+                    "comment": {"type": ["string", "null"], "description": "Their words, lightly cleaned up."},
+                    "is_complaint": {"type": "boolean", "description": "Contains a specific complaint."},
+                },
+                ["comment", "is_complaint"],
+            )
+        ],
+    }
+
+
+async def _comment(args: FlowArgs, fm: FlowManager):
+    sv = ctx_of(fm).survey
+    sv.comment, sv.is_complaint = args.get("comment"), bool(args.get("is_complaint"))
+    return {"ok": True}, {
+        "name": "health",
+        "task_messages": task("Ask how they are feeling now: better, the same, or worse since the visit?"),
+        "functions": [
+            fn(
+                "record_health",
+                "Whether the patient feels better since the visit.",
+                _health,
+                {"feeling_better": {"type": "boolean"}},
+                ["feeling_better"],
+            )
+        ],
+    }
+
+
+async def _health(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    ctx.survey.health_concern = not args.get("feeling_better", True)
+    saved = await save_survey(ctx)
+    if not saved:
+        ctx.outcome = Outcome.FAILED
+        return {"saved": False}, end_node("Apologise that you could not save their answers, thank them, say goodbye.")
+    ctx.outcome = Outcome.COMPLETED
+    if ctx.survey.health_concern:
+        return {"saved": True}, end_node(
+            "Say you are sorry they are not feeling better, that a member of the hospital team will call "
+            "them back, and that if it gets worse they should come to the hospital or call 112. Say goodbye."
+        )
+    return {"saved": True}, end_node("Thank them for the feedback, wish them good health, say goodbye.")
+
+
+async def save_survey(ctx: CallContext) -> bool:
+    sv, appt_id = ctx.survey, ctx.session.request.appointment_id
+    assert appt_id
+    try:
+        fb = await ctx.backend.submit_feedback(
+            appt_id,
+            FeedbackIn(
+                overall_rating=sv.overall_rating or 3,
+                doctor_rating=sv.doctor_rating,
+                wait_time_rating=sv.wait_time_rating,
+                cleanliness_rating=sv.cleanliness_rating,
+                comment=sv.comment,
+                health_concern=sv.health_concern,
+                call_id=ctx.session.call_id,
+                language=ctx.lang,
+            ),
+        )
+    except BackendError as exc:
+        logger.error(f"{ctx.session.id}: feedback save failed: {exc}")
+        return False
+    ctx.session.feedback_id = fb.id
+    for esc in escalations(sv):
+        await ctx.events.send(
+            "escalation.raised",
+            ctx.session,
+            {
+                **esc,
+                "appointment_id": appt_id,
+                "feedback_id": fb.id,
+                "note": f"Rated {sv.overall_rating}/5. {sv.comment or ''}".strip(),
+            },
+        )
+    return True

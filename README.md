@@ -1,6 +1,89 @@
 # Guru Nanak HMS — Voice Agent
 
-Voice agent for patient appointment booking and post-visit satisfaction surveys.
-Integrates with the [backend](https://github.com/Guru-Nanak-Ngo/backend) API (`/api/v1`).
+Python service that answers and places phone calls for the Guru Nanak Hospital Management System:
 
-Status: research & design phase. See `docs/`.
+- **Booking (inbound):** patient calls, then books, reschedules or cancels an appointment.
+- **Survey (outbound):** after a visit, asks the patient how the service was, saves the answers, and escalates complaints and health concerns.
+
+It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backend)**. The backend owns VoIP (numbers, provider, dialing, transfers) and asks this service to run the conversation. Telephony audio reaches us as a provider media-stream WebSocket (Exotel / Twilio / Plivo / Telnyx), and Pipecat runs STT → LLM → TTS.
+
+> **Backend developers:** the integration contract is in [`docs/`](docs/README.md). Start with [architecture.md](docs/architecture.md), then [agent-api.md](docs/agent-api.md), [webhooks.md](docs/webhooks.md) and [backend-requirements.md](docs/backend-requirements.md).
+
+## Stack
+
+| Piece | Choice |
+|---|---|
+| Language | Python 3.11–3.13 |
+| Voice pipeline | [Pipecat](https://github.com/pipecat-ai/pipecat) `1.17.0` + Pipecat Flows (`pipecat.flows`) |
+| HTTP / WebSocket | FastAPI + uvicorn |
+| STT / TTS | Sarvam (Hindi, Punjabi, English; 8 kHz phone audio), Soniox optional |
+| LLM | OpenAI or Anthropic, set by config |
+| VAD | Silero |
+
+## Quick start
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; speech/LLM keys for real calls
+.venv/bin/voice-agent         # http://localhost:8100/v1/health  ·  API docs: /v1/docs
+.venv/bin/pytest              # unit + flow tests, no network needed
+.venv/bin/ruff check src tests
+```
+
+`BACKEND_MODE=mock` (the default) uses an in-memory HMS with demo data, because the backend has no appointment endpoints yet. The demo caller is `+919800000003` (Gurpreet Kaur, DOB 1985-04-12), and the demo survey appointment is `01jdr1aaaaaaaaaaaaaaaaaaaa`. Set `BACKEND_MODE=http` with `BACKEND_URL` and `BACKEND_TOKEN` to use the real backend.
+
+For real phone calls, the provider must reach `PUBLIC_WS_BASE_URL` over `wss://`. Locally, run a tunnel, for example `ngrok http 8100`.
+
+## Project structure
+
+```
+voice-agent/
+├── docs/                         # contract shared with the backend team (read first)
+│   ├── README.md                 # index + conventions
+│   ├── architecture.md           # responsibilities, inbound/outbound sequences
+│   ├── agent-api.md              # API this service exposes
+│   ├── webhooks.md               # events we send to the backend (HMAC-signed)
+│   ├── backend-requirements.md   # endpoints/role we need from the backend
+│   ├── call-flows.md             # booking + survey scripts
+│   └── research.md               # background research & decisions
+├── src/voice_agent/
+│   ├── main.py                   # FastAPI app factory, lifespan, session sweeper, entrypoint
+│   ├── config.py                 # pydantic-settings (.env)
+│   ├── ids.py                    # lowercase ULIDs, vs_/evt_ ids
+│   ├── api/
+│   │   ├── envelope.py           # backend-style envelope, errors, X-Request-Id
+│   │   └── routes.py             # /v1/health, /v1/sessions, WS /v1/media/{id}
+│   ├── sessions/
+│   │   ├── models.py             # CreateSessionRequest, CallSession, enums
+│   │   └── store.py              # in-memory store, one-time media tokens, expiry
+│   ├── backend/
+│   │   ├── client.py             # HmsBackend protocol + HttpBackend (real API)
+│   │   ├── models.py             # Patient, Doctor, Slot, Hold, Appointment, Feedback
+│   │   └── mock.py               # in-memory HMS until backend endpoints exist
+│   ├── events/
+│   │   └── webhooks.py           # signed webhook sender + verify()
+│   ├── flows/                    # Pipecat Flows conversation graphs
+│   │   ├── context.py            # per-call state
+│   │   ├── common.py             # system prompt, transfer, emergency, end
+│   │   ├── booking.py            # verify/register → intent → doctor → slots → hold → confirm
+│   │   └── survey.py             # consent → ratings → comment → health → save → escalate
+│   ├── pipeline/
+│   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers, emergency guard
+│   │   └── services.py           # STT/TTS/LLM factory
+│   └── safety/
+│       └── emergency.py          # red-flag keywords (en/hi/pa) + emergency message
+├── tests/
+│   ├── conftest.py
+│   └── unit/                     # API, webhooks, backend client/mock, flows, emergency
+├── Dockerfile
+├── .github/workflows/ci.yml
+├── .env.example
+└── pyproject.toml
+```
+
+## Working agreement
+
+1. Before working: pull `Guru-Nanak-Ngo/backend` and read `backend/docs/`. Its conventions (envelope, ULIDs, `X-Request-Id`) are ours too.
+2. Contract change → update `docs/` in the same PR. The backend team reads it.
+3. The agent never stores patient data. The backend is the source of truth.

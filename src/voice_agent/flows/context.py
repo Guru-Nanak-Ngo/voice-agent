@@ -1,0 +1,43 @@
+"""Per-call state shared by flow handlers (stored in flow_manager.state["ctx"])."""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from voice_agent.backend.client import HmsBackend
+from voice_agent.backend.models import Appointment, Doctor, Hold, Patient, Slot
+from voice_agent.events.webhooks import WebhookSender
+from voice_agent.sessions.models import CallSession, Language, Outcome
+
+
+@dataclass
+class SurveyAnswers:
+    overall_rating: int | None = None
+    doctor_rating: int | None = None
+    wait_time_rating: int | None = None
+    cleanliness_rating: int | None = None
+    comment: str | None = None
+    is_complaint: bool = False
+    health_concern: bool = False
+
+
+@dataclass
+class CallContext:
+    session: CallSession
+    backend: HmsBackend
+    events: WebhookSender
+    patient: Patient | None = None
+    candidates: list[Patient] = field(default_factory=list)
+    verify_attempts: int = 0
+    intent: str | None = None  # book | reschedule | cancel
+    doctor: Doctor | None = None
+    offered_slots: list[Slot] = field(default_factory=list)
+    hold: Hold | None = None
+    hold_start: datetime | None = None
+    upcoming: list[Appointment] = field(default_factory=list)
+    selected: Appointment | None = None
+    survey: SurveyAnswers = field(default_factory=SurveyAnswers)
+    outcome: Outcome | None = None
+
+    @property
+    def lang(self) -> str:
+        return (self.session.language or Language.EN).value
