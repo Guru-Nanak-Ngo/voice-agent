@@ -36,3 +36,18 @@ async def test_does_not_retry_client_errors():
     async with httpx.AsyncClient() as client:
         resp = await WebhookSender(URL, "s", client, retry_delays=(0, 0)).send("transfer.requested", make_session(), {})
     assert resp.status_code == 409 and route.call_count == 1
+
+
+@respx.mock
+async def test_notify_never_blocks_the_call_even_when_backend_is_down():
+    import asyncio
+
+    route = respx.post(URL).mock(side_effect=httpx.ConnectError("down"))
+    async with httpx.AsyncClient() as client:
+        sender = WebhookSender(URL, "s", client, retry_delays=(0.2, 0.2))
+        t0 = time.monotonic()
+        sender.notify("session.started", make_session(), {})
+        assert time.monotonic() - t0 < 0.05  # returned at once; retries run in the background
+        await sender.drain(wait_secs=2)
+    await asyncio.sleep(0)
+    assert route.call_count == 3

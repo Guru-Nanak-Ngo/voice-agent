@@ -69,7 +69,7 @@ async def _consent(args: FlowArgs, fm: FlowManager):
     if args.get("agree"):
         return {"ok": True}, _overall_node()
     if args.get("call_later"):
-        await ctx.events.send(
+        ctx.events.notify(
             "escalation.raised",
             ctx.session,
             {
@@ -198,7 +198,7 @@ async def save_survey(ctx: CallContext) -> bool:
         return False
     ctx.session.feedback_id = fb.id
     for esc in escalations(sv):
-        await ctx.events.send(
+        ctx.events.notify(
             "escalation.raised",
             ctx.session,
             {

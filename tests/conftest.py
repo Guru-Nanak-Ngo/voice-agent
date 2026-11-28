@@ -36,6 +36,9 @@ class RecordingEvents:
         self.sent.append((event, data))
         return httpx.Response(self.status)
 
+    def notify(self, event, session, data):
+        self.sent.append((event, data))
+
     def events(self) -> list[str]:
         return [e for e, _ in self.sent]
 

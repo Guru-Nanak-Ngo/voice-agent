@@ -43,6 +43,7 @@ class WebhookSender:
     ):
         self._url, self._secret, self._client = url, secret, client
         self._delays = tuple(retry_delays)
+        self._background: set[asyncio.Task] = set()
 
     def build(self, event: str, session: CallSession, data: dict[str, Any]) -> tuple[str, bytes]:
         eid = event_id()
@@ -82,3 +83,14 @@ class WebhookSender:
                 await asyncio.sleep(self._delays[attempt])
         logger.error(f"webhook {event} for {session.id} gave up after {len(self._delays) + 1} attempts")
         return response
+
+    def notify(self, event: str, session: CallSession, data: dict[str, Any]) -> None:
+        """Send in the background. Never blocks a live call: retries (up to ~31 s) happen off the call path."""
+        task = asyncio.create_task(self.send(event, session, data))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def drain(self, wait_secs: float = 10) -> None:
+        """On shutdown: give queued webhooks a chance to finish."""
+        if self._background:
+            await asyncio.wait(set(self._background), timeout=wait_secs)

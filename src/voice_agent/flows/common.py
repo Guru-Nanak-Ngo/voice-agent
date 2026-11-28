@@ -68,7 +68,7 @@ async def request_transfer(ctx: CallContext, reason: str, note: str, target: str
     """Ask for the call to go to a human. Vinita owns the call (SIP): the transfer itself happens after she
     finishes speaking (CallManager sends a SIP REFER). The backend is told via the transfer.requested webhook."""
     ext = ctx.transfer_targets.get(target)
-    await ctx.events.send(
+    ctx.events.notify(
         "transfer.requested", ctx.session, {"target": target, "reason": reason, "note": note, "extension": ext}
     )
     if not ext:

@@ -236,6 +236,7 @@ class SipUserAgent:
             try:
                 self._ws = await self._connect()
                 reader = asyncio.create_task(self._read_loop())
+                reader.add_done_callback(lambda t: t.cancelled() or t.exception())  # consumed below
                 await self._register()
                 attempt = 0
                 refresher = asyncio.create_task(self._refresh_loop())

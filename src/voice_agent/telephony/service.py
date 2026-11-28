@@ -160,7 +160,7 @@ class CallManager:
             agent_name=self.settings.agent_name,
             transfer_targets=self.transfer_targets,
         )
-        await self.events.send(
+        self.events.notify(
             "session.started",
             session,
             {

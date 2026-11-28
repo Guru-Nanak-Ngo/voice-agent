@@ -79,7 +79,7 @@ def create_app(
                 data["transcript"] = [
                     {"role": t.role, "text": t.text, "at": t.at.isoformat()} for t in session.transcript
                 ]
-            await app.state.events.send("session.ended", session, data)
+            app.state.events.notify("session.ended", session, data)
 
         app.state.finish = finish
         app.state.calls = CallManager(
@@ -98,7 +98,7 @@ def create_app(
                 await asyncio.sleep(SWEEP_INTERVAL_SECS)
                 for s in app.state.store.sweep():
                     # store.sweep already marked them ended; send the webhook directly
-                    await app.state.events.send(
+                    app.state.events.notify(
                         "session.ended", s, {"outcome": Outcome.NOT_CONNECTED.value, "duration_secs": 0}
                     )
 
@@ -109,6 +109,7 @@ def create_app(
             yield
         finally:
             await app.state.calls.stop()
+            await app.state.events.drain()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
