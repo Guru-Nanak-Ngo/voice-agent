@@ -432,6 +432,7 @@ $("dial").onsubmit = async (ev) => {
 // ---- key gate ------------------------------------------------------------------------
 $("g-go").onclick = () => { apiKey = $("g-key").value.trim(); store.set("vinita_key", apiKey); $("gate").style.display = "none"; connect(); };
 $("g-key").onkeydown = (e) => { if (e.key === "Enter") $("g-go").click(); };
+renderTabs();  // apply the tab layout before the live connection is up
 connect();
 </script>
 </body>
