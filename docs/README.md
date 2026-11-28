@@ -35,7 +35,7 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 | Area | Status |
 |---|---|
 | Agent API (`POST /v1/calls`, `GET /v1/calls/{id}`) | **Draft**: implemented in `src/voice_agent/api/` |
-| Phone line (SIP/WebRTC on Asterisk) | **Working**: extension 100101. Live inbound call passed 2026-11-29: answered in 0.11 s, conversation started 0.38 s after the INVITE, caller understood (PCMU/8000). Outbound and transfer not yet tested live |
+| Phone line (SIP/WebRTC on Asterisk) | **Working**: extension 100101. Live inbound call passed 2026-11-29: answered in 0.11 s, conversation started 0.38 s after the INVITE, caller understood (PCMU/8000). Live outbound survey call passed 2026-11-29: `POST /v1/calls` → PBX answered in ~1 s (opus/48000/2), callee heard the full greeting. Transfer not yet tested live (no staff extensions configured) |
 | Webhooks | **Draft**: signer implemented, events defined |
 | Backend endpoints for the agent | **Partly built** in `backend@dd3c4fd` (patients, availability, appointments, fees). Agent client not yet aligned. Still missing: `voice_agent` role, feedback, voice webhooks |
 | Booking & survey conversation | Scaffolded on mock backend |
