@@ -1,15 +1,22 @@
-"""STT / TTS / LLM factory, selected by config (see .env.example)."""
+"""STT / TTS / LLM factory. Speech is ElevenLabs (see docs/research.md §4)."""
 
+from loguru import logger
 from pipecat.transcriptions.language import Language as PipecatLanguage
 
 from voice_agent.config import Settings
 from voice_agent.sessions.models import Language
 
 PIPECAT_LANGUAGE = {
-    Language.EN: PipecatLanguage.EN_IN,
-    Language.HI: PipecatLanguage.HI_IN,
-    Language.PA: PipecatLanguage.PA_IN,
+    Language.EN: PipecatLanguage.EN,
+    Language.HI: PipecatLanguage.HI,
+    Language.PA: PipecatLanguage.PA,
 }
+
+# ElevenLabs model families. v3/v4 are served by the Text-to-Dialogue WebSocket
+# (ElevenLabsDialogueTTSService); v2.x by the multi-stream WebSocket (ElevenLabsTTSService).
+DIALOGUE_MODEL_PREFIXES = ("eleven_v3", "eleven_v4")
+# v2.x models (flash/turbo) cannot speak Punjabi; v3/v4 can.
+FALLBACK_TTS_MODEL = "eleven_v4_turbo"
 
 
 def _given(**kw):
@@ -17,29 +24,47 @@ def _given(**kw):
     return {k: v for k, v in kw.items() if v is not None}
 
 
+def tts_model_for(settings: Settings, language: Language | None) -> str:
+    """Pick the TTS model: the configured one, unless it cannot speak this call's language.
+
+    Unknown language counts as "might be Punjabi" because the caller can switch mid-call.
+    """
+    model = settings.elevenlabs_tts_model
+    if not model.startswith(DIALOGUE_MODEL_PREFIXES) and language in (Language.PA, None):
+        logger.info(f"TTS model {model} has no Punjabi; using {FALLBACK_TTS_MODEL} for this call")
+        return FALLBACK_TTS_MODEL
+    return model
+
+
 def build_stt(settings: Settings, language: Language | None):
-    if settings.stt_provider == "soniox":
-        from pipecat.services.soniox.stt import SonioxSTTService
+    from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
 
-        return SonioxSTTService(api_key=settings.soniox_api_key.get_secret_value())
-
-    from pipecat.services.sarvam.stt import SarvamSTTService
-
-    # "codemix" handles Hinglish / Punjabi-English switching; no language → auto-detect.
-    return SarvamSTTService(
-        api_key=settings.sarvam_api_key.get_secret_value(),
-        mode="codemix",
-        settings=SarvamSTTService.Settings(**_given(language=PIPECAT_LANGUAGE.get(language))),
+    # Scribe v2 Realtime: English, Hindi, Punjabi. Unknown language → auto-detect per utterance.
+    # Commit strategy stays MANUAL so turns follow our Silero VAD.
+    return ElevenLabsRealtimeSTTService(
+        api_key=settings.elevenlabs_api_key.get_secret_value(),
+        include_language_detection=language is None,
+        settings=ElevenLabsRealtimeSTTService.Settings(
+            model=settings.elevenlabs_stt_model, **_given(language=PIPECAT_LANGUAGE.get(language))
+        ),
     )
 
 
 def build_tts(settings: Settings, language: Language | None):
-    from pipecat.services.sarvam.tts import SarvamTTSService
+    model = tts_model_for(settings, language)
+    common = _given(voice=settings.elevenlabs_voice_id or None, language=PIPECAT_LANGUAGE.get(language))
+    api_key = settings.elevenlabs_api_key.get_secret_value()
 
-    return SarvamTTSService(
-        api_key=settings.sarvam_api_key.get_secret_value(),
-        settings=SarvamTTSService.Settings(language=PIPECAT_LANGUAGE[language or Language.EN]),
-    )
+    if model.startswith(DIALOGUE_MODEL_PREFIXES):
+        from pipecat.services.elevenlabs.dialogue.tts import ElevenLabsDialogueTTSService
+
+        return ElevenLabsDialogueTTSService(
+            api_key=api_key, settings=ElevenLabsDialogueTTSService.Settings(model=model, **common)
+        )
+
+    from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
+
+    return ElevenLabsTTSService(api_key=api_key, settings=ElevenLabsTTSService.Settings(model=model, **common))
 
 
 def build_llm(settings: Settings):

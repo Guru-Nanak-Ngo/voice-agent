@@ -27,12 +27,16 @@ class Settings(BaseSettings):
     voice_webhook_secret: SecretStr
     send_transcripts: bool = False
 
-    stt_provider: Literal["sarvam", "soniox"] = "sarvam"
-    tts_provider: Literal["sarvam"] = "sarvam"
+    # Speech: ElevenLabs for both STT and TTS
+    elevenlabs_api_key: SecretStr = SecretStr("")
+    elevenlabs_voice_id: str = ""
+    elevenlabs_stt_model: str = "scribe_v2_realtime"
+    # eleven_v4_turbo speaks en/hi/pa. eleven_flash_v2_5 is faster but en/hi only;
+    # Punjabi or unknown-language calls then fall back to eleven_v4_turbo.
+    elevenlabs_tts_model: str = "eleven_v4_turbo"
+
     llm_provider: Literal["openai", "anthropic"] = "openai"
     llm_model: str | None = None
-    sarvam_api_key: SecretStr = SecretStr("")
-    soniox_api_key: SecretStr = SecretStr("")
     openai_api_key: SecretStr = SecretStr("")
     anthropic_api_key: SecretStr = SecretStr("")
 

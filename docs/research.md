@@ -71,6 +71,19 @@ Telephony carriers with SIP in India: **Exotel, Plivo, Telnyx, Twilio.** We need
 
 Plan: make STT/TTS pluggable through config, and benchmark Sarvam vs. Soniox on real Hinglish and Punjabi call audio before committing.
 
+**Decision (2026-11-28): ElevenLabs for both STT and TTS** (product choice).
+
+| | Model | Languages | Pipecat class |
+|---|---|---|---|
+| STT | `scribe_v2_realtime` | en, hi, pa (auto-detect when the session has no language) | `ElevenLabsRealtimeSTTService` |
+| TTS (default) | `eleven_v4_turbo` | en, hi, pa | `ElevenLabsDialogueTTSService` (Text-to-Dialogue WebSocket) |
+| TTS (optional) | `eleven_flash_v2_5` | en, hi (**no Punjabi**) | `ElevenLabsTTSService` (multi-stream WebSocket) |
+
+- The v2.5 flash/turbo models don't support Punjabi, and the v3/v4 models aren't served on the standard TTS WebSocket. So the agent picks the class from the model, and any Punjabi or unknown-language call uses `eleven_v4_turbo`, even when flash is configured (`pipeline/services.py`).
+- One voice (`ELEVENLABS_VOICE_ID`) is used for all languages. Choose it by listening to Hindi and Punjabi samples on 8 kHz phone audio.
+- Turn-taking stays on our Silero VAD (Scribe `commit_strategy=manual`).
+- To check: Punjabi accuracy on real calls, end-to-end latency with v4_turbo compared with flash, and ElevenLabs data residency and retention for DPDP.
+
 ## 5. Compliance (India, DPDP Act 2023): to confirm with legal
 
 Practitioner guidance, not legal advice:

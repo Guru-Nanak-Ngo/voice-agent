@@ -16,7 +16,8 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 | Language | Python 3.11–3.13 |
 | Voice pipeline | [Pipecat](https://github.com/pipecat-ai/pipecat) `1.17.0` + Pipecat Flows (`pipecat.flows`) |
 | HTTP / WebSocket | FastAPI + uvicorn |
-| STT / TTS | Sarvam (Hindi, Punjabi, English; 8 kHz phone audio), Soniox optional |
+| STT | ElevenLabs Scribe v2 Realtime (`scribe_v2_realtime`): English, Hindi, Punjabi |
+| TTS | ElevenLabs `eleven_v4_turbo` (en/hi/pa) via Text-to-Dialogue WebSocket. `eleven_flash_v2_5` optional for en/hi |
 | LLM | OpenAI or Anthropic, set by config |
 | VAD | Silero |
 
@@ -25,13 +26,13 @@ It is a service **used by the [backend](https://github.com/Guru-Nanak-Ngo/backen
 ```bash
 python3.11 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; speech/LLM keys for real calls
+cp .env.example .env          # set AGENT_API_KEY, VOICE_WEBHOOK_SECRET; ELEVENLABS_* + LLM key for real calls
 .venv/bin/voice-agent         # http://localhost:8100/v1/health  ·  API docs: /v1/docs
 .venv/bin/pytest              # unit + flow tests, no network needed
 .venv/bin/ruff check src tests
 ```
 
-`BACKEND_MODE=mock` (the default) uses an in-memory HMS with demo data, because the backend has no appointment endpoints yet. The demo caller is `+919800000003` (Gurpreet Kaur, DOB 1985-04-12), and the demo survey appointment is `01jdr1aaaaaaaaaaaaaaaaaaaa`. Set `BACKEND_MODE=http` with `BACKEND_URL` and `BACKEND_TOKEN` to use the real backend.
+`BACKEND_MODE=mock` (the default) uses an in-memory HMS with demo data, because the backend has no appointment endpoints yet. The demo caller is `+919800000003` (Gurpreet Kaur, DOB 1985-04-12), and the demo survey appointment is `01jdr1aaaaaaaaaaaaaaaaaaaa`. Set `BACKEND_MODE=http` with `BACKEND_URL` (production: `https://nanak-api.techlup.co.ke`) and `BACKEND_TOKEN` to use the real backend.
 
 For real phone calls, the provider must reach `PUBLIC_WS_BASE_URL` over `wss://`. Locally, run a tunnel, for example `ngrok http 8100`.
 
@@ -70,7 +71,7 @@ voice-agent/
 │   │   └── survey.py             # consent → ratings → comment → health → save → escalate
 │   ├── pipeline/
 │   │   ├── bot.py                # per-call Pipecat pipeline, provider serializers, emergency guard
-│   │   └── services.py           # STT/TTS/LLM factory
+│   │   └── services.py           # ElevenLabs STT/TTS + LLM factory, per-language TTS model choice
 │   └── safety/
 │       └── emergency.py          # red-flag keywords (en/hi/pa) + emergency message
 ├── tests/

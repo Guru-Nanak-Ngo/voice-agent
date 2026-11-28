@@ -1,6 +1,6 @@
 # What the voice agent needs from the backend
 
-Status: **Proposed**, for the backend team · Checked against `backend@4b802b2`
+Status: **Proposed**, for the backend team · Checked against `backend@fa281a8`
 
 Today the backend has auth, users, roles/permissions and audit logs. `config/rbac.php` already defines `appointments.*` and `patients.*` permissions, but **none of the endpoints below exist yet.** Until they do, the agent runs against an in-memory mock with the same shapes (`src/voice_agent/backend/mock.py`), so the field names below are what the agent already codes against. If you change one, update this doc in the same PR.
 

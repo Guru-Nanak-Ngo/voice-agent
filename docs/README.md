@@ -36,5 +36,5 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 |---|---|
 | Agent API (`/v1/sessions`, media WebSocket) | **Draft**: scaffolded in `src/voice_agent/api/` |
 | Webhooks | **Draft**: signer implemented, events defined |
-| Backend endpoints for the agent | **Proposed**: none exist in backend yet (checked `backend@4b802b2`) |
+| Backend endpoints for the agent | **Proposed**: none exist in backend yet (checked `backend@fa281a8`) |
 | Booking & survey conversation | Scaffolded on mock backend |

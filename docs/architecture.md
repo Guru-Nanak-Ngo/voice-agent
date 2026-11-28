@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Draft** · Last checked against `backend@4b802b2`
+Status: **Draft** · Last checked against `backend@fa281a8`
 
 ## Responsibilities
 
@@ -34,7 +34,7 @@ The agent **stores no patient data**. A session holds context only in memory for
 └──────┬──────┘         ▼   (agent API key)        │ (Bearer, │ (HMAC)
        │          ┌─────────────────────────── Voice agent (Python, FastAPI + Pipecat) ─┐
        │  2. WSS  │  /v1/sessions   /v1/media/{session}   flows: booking, survey         │
-       └─────────►│  STT (Sarvam/Soniox) → LLM → TTS (Sarvam)                            │
+       └─────────►│  STT (ElevenLabs Scribe) → LLM → TTS (ElevenLabs)                    │
      audio stream └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,7 +98,7 @@ The agent detects the provider from the first WebSocket message (Pipecat `parse_
 | Env | Agent URL | Backend URL |
 |---|---|---|
 | local | `http://localhost:8100` (expose with a tunnel such as ngrok for provider WebSockets) | `http://localhost:8000` |
-| staging / prod | TBD | TBD |
+| production | TBD | `https://nanak-api.techlup.co.ke` |
 
 The agent's `PUBLIC_WS_BASE_URL` must be reachable by the provider (`wss://`). The backend's `/api/v1/voice/webhooks` must be reachable by the agent.
 
@@ -111,4 +111,4 @@ The agent's `PUBLIC_WS_BASE_URL` must be reachable by the provider (`wss://`). T
 | Agent → backend REST | Sanctum token of a service user with role `voice_agent` |
 | Agent → backend webhooks | `X-Voice-Signature` HMAC-SHA256 with `VOICE_WEBHOOK_SECRET`, plus timestamp replay window |
 
-Privacy (DPDP Act 2023, see research.md §5): the agent states at the start of every call that it is an AI assistant. It never logs raw transcripts with phone numbers or names unredacted, and it sends recordings and transcripts only to the backend.
+Privacy (DPDP Act 2023, see research.md §5): the agent states at the start of every call that it is an AI assistant. It never logs raw transcripts with phone numbers or names unredacted, and it sends recordings and transcripts only to the backend. Call audio is processed by ElevenLabs (STT/TTS) and the LLM provider. Their data processing terms and region (ElevenLabs offers data-residency and zero-retention options) need to be confirmed for DPDP.
