@@ -127,8 +127,13 @@ def _register_node(prefix: str = "") -> NodeConfig:
     return {
         "name": "register",
         "task_messages": task(
-            prefix + "This number is not registered. Ask for the patient's first name, last name and date of birth "
-            "to register them."
+            prefix + "This number is not registered, so register the patient. Ask for one thing at a time and "
+            "wait for each answer: first their first name, then their last name, then their date of birth. "
+            "Names are easy to mishear on the phone: if what you heard does not sound like a person's name (a "
+            "sentence, an ordinary word, or something odd), say you didn't catch it and ask them to say it again "
+            "or spell it; never register a name you are unsure of. Before registering, read back the full name, "
+            "spelling it letter by letter, and the date of birth, and ask if that is correct. Only call "
+            "register_patient after the caller has said yes; if they correct something, read it back again."
         ),
         "functions": [
             fn(
@@ -139,8 +144,13 @@ def _register_node(prefix: str = "") -> NodeConfig:
                     "first_name": {"type": "string"},
                     "last_name": {"type": "string"},
                     "date_of_birth": {"type": "string", "description": "YYYY-MM-DD"},
+                    "caller_confirmed": {
+                        "type": "boolean",
+                        "description": "true only if you read back the spelled name and date of birth and the "
+                        "caller said they are correct",
+                    },
                 },
-                ["first_name", "last_name", "date_of_birth"],
+                ["first_name", "last_name", "date_of_birth", "caller_confirmed"],
             )
         ],
     }
@@ -152,6 +162,12 @@ async def _register(args: FlowArgs, fm: FlowManager):
     first, last = (args.get("first_name") or "").strip(), (args.get("last_name") or "").strip()
     if not first or not last:
         return {"registered": False, "message": "Ask for both the first name and the last name."}, None
+    if args.get("caller_confirmed") is not True:
+        return {
+            "registered": False,
+            "message": "Not registered yet. Read back the full name, spelled letter by letter, and the date of "
+            "birth, and ask the caller to confirm before registering.",
+        }, None
     dob = _date(args.get("date_of_birth"))
     if dob is None:
         return {"registered": False, "message": "Could not understand the date; ask again."}, None

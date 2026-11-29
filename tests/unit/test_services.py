@@ -101,3 +101,13 @@ def test_turn_taking_is_phone_tuned():
     stt = build_stt(_settings(), Language.SW)
     assert stt._settings.vad_silence_threshold_secs == 0.8
     assert stt._commit_strategy == CommitStrategy.VAD
+
+
+def test_goodbye_matches_who_placed_the_call():
+    from voice_agent.pipeline.bot import goodbye
+
+    assert goodbye("inbound", "en").startswith("Thank you for calling")
+    assert goodbye("outbound", "en").startswith("Thank you for your time")
+    assert goodbye("outbound", "sw").startswith("Asante kwa muda wako") and goodbye("outbound", None).endswith(
+        "Hospital."
+    )

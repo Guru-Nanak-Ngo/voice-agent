@@ -41,6 +41,7 @@ class CallContext:
     outcome: Outcome | None = None
     agent_name: str = "Vinita"
     emergency: bool = False  # set once an emergency was detected (triage or report_emergency)
+    survey_visit: dict | None = None  # doctor + visit date, said only after the patient confirmed who they are
     transfer_targets: dict[str, str] = field(default_factory=dict)  # target name -> SIP extension
     pending_transfer: str | None = None  # target to transfer to once Vinita has finished speaking
     console: Any = None  # ConsoleBus for the developer console, or None

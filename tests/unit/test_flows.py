@@ -111,7 +111,10 @@ async def test_unknown_caller_is_registered():
     assert node["name"] == "register"
     r, node = await booking._register({"first_name": "Kevin", "date_of_birth": "2001-07-09"}, fm)
     assert r["registered"] is False and node is None  # the hospital needs both names
-    _, node = await booking._register({"first_name": "Kevin", "last_name": "Mwangi", "date_of_birth": "2001-07-09"}, fm)
+    details = {"first_name": "Kevin", "last_name": "Mwangi", "date_of_birth": "2001-07-09"}
+    r, node = await booking._register(details, fm)
+    assert r["registered"] is False and node is None and ctx.patient is None  # not read back and confirmed yet
+    _, node = await booking._register({**details, "caller_confirmed": True}, fm)
     assert node["name"] == "intent" and ctx.session.patient_id == ctx.patient.id
     assert ctx.patient.registration_status == "provisional"
 
@@ -121,8 +124,10 @@ async def test_survey_low_rating_saves_and_escalates():
     ctx = _ctx("survey", events=events)
     fm = FakeFlowManager(ctx)
     appt = await ctx.backend.get_appointment(DEMO_SURVEY_APPOINTMENT_ID)
-    assert survey.create_survey_flow(ctx, appt)["name"] == "consent"
-
+    first = survey.create_survey_flow(ctx, appt)
+    assert first["name"] == "identify" and "Dr." not in first["task_messages"][0]["content"]  # no details yet
+    _, node = await survey._identity({"is_patient": True}, fm)
+    assert node["name"] == "consent" and appt.doctor_label in node["task_messages"][0]["content"]
     _, node = await survey._consent({"agree": True}, fm)
     _, node = await survey._overall({"rating": 1}, fm)
     _, node = await survey._details({"doctor_rating": 4, "wait_time_rating": 1, "cleanliness_rating": None}, fm)
@@ -206,6 +211,7 @@ async def test_answer_functions_wait_for_the_caller():
         (booking._anything_else, {"yes": False}),
         (booking._intent, {"intent": "book"}),
         (survey._consent, {"agree": True}),
+        (survey._identity, {"is_patient": True}),
     ):
         result, node = await handler(args, fm)
         assert node is None and "has not answered" in result["error"]
@@ -217,6 +223,18 @@ async def test_answer_functions_wait_for_the_caller():
 async def test_choose_intent_without_an_intent_asks_instead_of_crashing():
     result, node = await booking._intent({}, FakeFlowManager(_ctx()))
     assert node is None and "book, reschedule or cancel" in result["error"]
+
+
+async def test_survey_shares_nothing_with_someone_else_and_flags_wrong_numbers():
+    events = RecordingEvents()
+    ctx = _ctx("survey", events=events)
+    appt = await ctx.backend.get_appointment(DEMO_SURVEY_APPOINTMENT_ID)
+    survey.create_survey_flow(ctx, appt)
+    _, node = await survey._identity({"is_patient": False}, FakeFlowManager(ctx))
+    assert node["name"] == "end" and appt.doctor_label not in str(node) and events.events() == []
+    _, node = await survey._identity({"is_patient": False, "wrong_number": True}, FakeFlowManager(ctx))
+    assert node["name"] == "end" and events.sent[-1][1]["type"] == "wrong_number"
+    assert ctx.outcome is Outcome.NO_ACTION
 
 
 async def test_survey_completes_when_backend_has_no_feedback_endpoint():

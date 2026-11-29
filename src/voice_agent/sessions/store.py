@@ -20,6 +20,15 @@ class SessionStore:
     def live_count(self) -> int:
         return sum(1 for s in self._sessions.values() if s.status is not SessionStatus.ENDED)
 
+    def live_with_phone(self, phone: str | None) -> CallSession | None:
+        """A call still in progress (dialling or connected) with this number, if any."""
+        if not phone:
+            return None
+        for s in self._sessions.values():
+            if s.status is not SessionStatus.ENDED and s.request.patient_phone == phone:
+                return s
+        return None
+
     def create(self, request: CallRequest) -> CallSession:
         if self.live_count() >= self._max_concurrent:
             raise CapacityError

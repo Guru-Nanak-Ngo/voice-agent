@@ -135,5 +135,5 @@ Respond **200**. The response does not affect the transfer. For `reason: emergen
 }
 ```
 
-`type`: `low_rating` \| `complaint` \| `health_concern` \| `callback_requested`.
+`type`: `low_rating` \| `complaint` \| `health_concern` \| `callback_requested` \| `wrong_number` (the person who answered a survey call says the patient doesn't use this number: check the patient's phone).
 `severity`: `low` \| `medium` \| `high`. `health_concern` is always `high`.

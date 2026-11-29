@@ -35,10 +35,21 @@ from voice_agent.pipeline.services import (
 from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Purpose, TranscriptLine
 
-GOODBYE = {
-    "en": "Thank you for calling Guru Nanak Hospital. Goodbye.",
-    "sw": "Asante kwa kupiga simu Hospitali ya Guru Nanak. Kwaheri.",
+GOODBYE = {  # by direction: the caller rang us, or Vinita rang them (live test 2026-11-29)
+    "inbound": {
+        "en": "Thank you for calling Guru Nanak Hospital. Goodbye.",
+        "sw": "Asante kwa kupiga simu Hospitali ya Guru Nanak. Kwaheri.",
+    },
+    "outbound": {
+        "en": "Thank you for your time. Goodbye from Guru Nanak Hospital.",
+        "sw": "Asante kwa muda wako. Kwaheri kutoka Hospitali ya Guru Nanak.",
+    },
 }
+
+
+def goodbye(direction: str, lang: str | None) -> str:
+    texts = GOODBYE.get(direction, GOODBYE["inbound"])
+    return texts.get(lang or "en", texts["en"])
 
 
 async def run_call(transport: BaseTransport, ctx: CallContext, settings: Settings, *, sample_rate: int) -> None:
@@ -116,7 +127,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
         ctx.outcome = ctx.outcome or Outcome.NO_ACTION  # ended by the backend/console, not by the caller
         # Stop mid-sentence (clears queued speech), then say goodbye and end.
         await worker.queue_frames(
-            [InterruptionFrame(), TTSSpeakFrame(GOODBYE.get(ctx.lang, GOODBYE["en"])), EndFrame()]
+            [InterruptionFrame(), TTSSpeakFrame(goodbye(session.request.direction.value, ctx.lang)), EndFrame()]
         )
 
     watcher = asyncio.create_task(_watch_hangup())

@@ -27,7 +27,7 @@ wrap_up ─► "anything else?" ─► end (session.ended outcome=completed|no_a
 |---|---|---|
 | identify | `lookup_patient()` | `GET /patients?phone=` |
 | verify_identity | `verify_dob(date_of_birth)` | — (compared locally to lookup result) |
-| register_patient | `register_patient(first_name, last_name, date_of_birth)` | `POST /patients` (provisional; a duplicate returns the existing record) |
+| register_patient | `register_patient(first_name, last_name, date_of_birth, caller_confirmed)`: one detail at a time; the name is spelled back and the date of birth repeated, and nothing is saved until the caller says it's right | `POST /patients` (provisional; a duplicate returns the existing record) |
 | choose_intent | `choose_intent(intent)` | — |
 | doctor / slots | `find_doctors(query)`, `select_doctor(doctor_id)` or `select_clinic(department)` (any doctor), `find_slots(preferred_date, part_of_day)`, `choose_slot(start_at)` | `GET /departments`, `GET /practitioners`, `GET /availability` |
 | confirm | `confirm_booking(confirmed)`: books only on the caller's yes; `409` (just taken) → offer other times | `POST /appointments` or `POST /appointments/{id}/reschedule` |
@@ -41,12 +41,15 @@ Slots are offered **at most 3 at a time**, spoken naturally ("Tuesday at 10:30 o
 ## Survey flow (outbound)
 
 ```
-greeting (name, visit date, doctor) ─► consent ("2 minutes?") ─┬─ no ─► declined ─► end (declined)
-                                                               └─ yes
+greeting + "am I speaking with <first name>?" ─┬─ someone else ─► "we'll try another time" ─► end (no_action)
+                                                ├─ wrong number ─► escalation.raised (wrong_number) ─► end (no_action)
+                                                └─ yes ─► visit date + doctor ─► consent ("2 minutes?") ─┬─ no ─► end (declined)
+                                                                                                         └─ yes
 overall (1–5) ─► doctor (1–5) ─► waiting time (1–5) ─► cleanliness (1–5) ─► comment (open)
 ─► health check ("are you feeling better?") ─► save ─► thank you ─► end (completed)
 ```
 
+- **Nothing about the visit is said until the patient confirms who they are**: not the doctor, the date, the full name or the reason (Kenya Data Protection Act 2019). Whoever else answers hears only that the hospital will try again.
 - The patient may answer in words ("very good" / "nzuri sana" → 5, "sawa" → 3). The LLM maps it, and the agent repeats the score back when it is unclear.
 - "Skip" or "don't know" → `null` for optional ratings. `overall_rating` is required: ask once more, then record 3 if the patient insists on neutral.
 - After `save`, the answers always ride the `session.ended` webhook (`data.survey`). `POST /appointments/{id}/feedback` is also tried and used once the backend has it:

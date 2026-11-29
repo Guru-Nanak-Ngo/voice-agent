@@ -79,6 +79,7 @@ The result arrives as `session.started` (answered) and `session.ended` webhooks,
 |---|---|
 | 401 | Missing or wrong `AGENT_API_KEY` |
 | 422 | Validation, e.g. `errors.patient_phone: ["The patient_phone must be a valid Kenyan mobile number, e.g. 0712345678."]`, or `appointment_id` missing for a survey |
+| 409 | Vinita is already on a call with this number. `data` is that call. Wait for its `session.ended` |
 | 429 | Vinita is on `MAX_CONCURRENT_SESSIONS` calls. Retry later |
 | 503 | The phone line isn't registered with the PBX right now. Retry later |
 

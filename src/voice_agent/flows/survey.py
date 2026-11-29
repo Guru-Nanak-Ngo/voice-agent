@@ -35,18 +35,73 @@ SURVEY_PROMPT = (
 
 
 def create_survey_flow(ctx: CallContext, appointment: Appointment) -> NodeConfig:
+    """First confirm who answered. Visit details are personal data (Kenya DPA 2019), so the name of the
+    doctor, the visit and the full name are only mentioned to the patient (live test 2026-11-29)."""
     s = ctx.session.request.context
-    name = s.get("patient_name") or appointment.patient_name or "there"
-    doctor = s.get("doctor_name") or appointment.doctor_label
-    visit = spoken(appointment.start_at)[ctx.lang].rsplit(",", 1)[0]  # date only, in the call language
+    full = s.get("patient_name") or appointment.patient_name or ""
+    first = full.split()[0] if full.split() else ""
+    ctx.survey_visit = {
+        "doctor": s.get("doctor_name") or appointment.doctor_label,
+        "visit": spoken(appointment.start_at)[ctx.lang].rsplit(",", 1)[0],  # date only, in the call language
+    }
+    who = f"whether they are speaking with {first}" if first else "to speak with the patient"
     return {
-        "name": "consent",
+        "name": "identify",
         "role_message": role_message(ctx, SURVEY_PROMPT),
         "task_messages": task(
-            f"Greet {name}. Say you are {ctx.agent_name}, Guru Nanak Hospital's automated assistant, that the call "
-            f"may be recorded for quality, and that you are calling about their visit to {doctor} on {visit}. "
-            "Ask if they have two "
-            "minutes for a few quick questions."
+            f"Greet them. Say you are {ctx.agent_name}, Guru Nanak Hospital's automated assistant, that the call "
+            f"may be recorded for quality, and ask {who}. Do not mention the doctor, the visit, the patient's "
+            "full name or anything about their health until the patient has confirmed it is them."
+        ),
+        "functions": [
+            fn(
+                "identity_answer",
+                "Who answered the phone.",
+                _identity,
+                {
+                    "is_patient": {"type": "boolean", "description": "The person confirmed they are the patient."},
+                    "wrong_number": {
+                        "type": "boolean",
+                        "description": "They say nobody by that name uses this number.",
+                    },
+                },
+                ["is_patient"],
+            )
+        ],
+    }
+
+
+@needs_caller_answer
+async def _identity(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    if args.get("is_patient"):
+        return {"ok": True}, _consent_node(ctx)
+    ctx.outcome = Outcome.NO_ACTION
+    if args.get("wrong_number"):
+        ctx.events.notify(
+            "escalation.raised",
+            ctx.session,
+            {
+                "type": "wrong_number",
+                "severity": "low",
+                "appointment_id": ctx.session.request.appointment_id,
+                "note": "The person who answered says the patient does not use this number.",
+            },
+        )
+        return {"ok": True}, end_node("Apologise for the wrong number, thank them, and say goodbye.")
+    return {"ok": True}, end_node(
+        "Thank them and say the hospital will try the patient another time. Do not say why you called or "
+        "share any details. Say goodbye."
+    )
+
+
+def _consent_node(ctx: CallContext) -> NodeConfig:
+    v = ctx.survey_visit or {}
+    return {
+        "name": "consent",
+        "task_messages": task(
+            f"Thank them. Say you are calling about their visit to {v.get('doctor')} on {v.get('visit')}, and "
+            "ask if they have two minutes for a few quick questions."
         ),
         "functions": [
             fn(

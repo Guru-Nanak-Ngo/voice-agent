@@ -31,6 +31,13 @@ class NotRegistered(Exception):
     pass
 
 
+class NumberBusy(Exception):
+    """Vinita is already on a call with this number (live test 2026-11-29: two survey calls to one phone)."""
+
+    def __init__(self, session: CallSession):
+        self.session = session
+
+
 class BrowserCall:
     """A console test call from a browser microphone: same shape as SipCall, no phone line behind it."""
 
@@ -116,6 +123,8 @@ class CallManager:
         """Create the session and start dialling in the background. Raises CapacityError / NotRegistered."""
         if self.ua is None or not self.ua.registered.is_set():
             raise NotRegistered
+        if existing := self.store.live_with_phone(request.patient_phone):
+            raise NumberBusy(existing)
         session = self.store.create(request)
         self._publish_created(session)
         self._spawn(self._dial(session))

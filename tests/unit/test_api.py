@@ -95,6 +95,16 @@ def test_place_call_dials_and_can_be_hung_up(settings, webhooks):
     assert ended["event"] == "session.ended" and ended["reference"] == "srv-42" and ended["direction"] == "outbound"
 
 
+def test_second_call_to_a_number_already_on_a_call_is_409(settings, webhooks):
+    with _client(settings, FakeUA()) as c:
+        first = c.post("/v1/calls", json=call_body(), headers=AUTH).json()["data"]
+        again = c.post("/v1/calls", json=call_body(patient_phone="+254712000003"), headers=AUTH)  # same number
+        assert again.status_code == 409 and again.json()["data"]["session_id"] == first["session_id"]
+        assert "already on a call" in again.json()["message"]
+        c.post(f"/v1/calls/{first['session_id']}/hangup", headers=AUTH)
+        assert c.post("/v1/calls", json=call_body(), headers=AUTH).status_code == 201  # free again once it ended
+
+
 def test_place_call_when_not_registered_is_503(settings, webhooks):
     with _client(settings, FakeUA(registered=False)) as c:
         r = c.post("/v1/calls", json=call_body(), headers=AUTH)
@@ -108,6 +118,6 @@ def test_unknown_call_is_404(settings, webhooks):
 
 def test_capacity_limit_returns_429(settings, webhooks):
     with _client(settings, FakeUA()) as c:
-        for _ in range(2):
-            assert c.post("/v1/calls", json=call_body(), headers=AUTH).status_code == 201
-        assert c.post("/v1/calls", json=call_body(), headers=AUTH).status_code == 429
+        for phone in ("0712000003", "0722111222"):  # different numbers: a busy number is a 409, not capacity
+            assert c.post("/v1/calls", json=call_body(patient_phone=phone), headers=AUTH).status_code == 201
+        assert c.post("/v1/calls", json=call_body(patient_phone="0733444555"), headers=AUTH).status_code == 429

@@ -16,7 +16,7 @@ from voice_agent.followups.models import FollowUpRequest
 from voice_agent.followups.service import AlreadySent
 from voice_agent.sessions.models import CallSession, HangupRequest, Outcome, PlaceCallRequest, SessionStatus
 from voice_agent.sessions.store import CapacityError
-from voice_agent.telephony.service import NotRegistered
+from voice_agent.telephony.service import NotRegistered, NumberBusy
 
 router = APIRouter(prefix="/v1")
 
@@ -61,6 +61,11 @@ async def place_call(request: Request, body: PlaceCallRequest):
         session = st.calls.place_call(body.to_call_request())
     except NotRegistered as exc:
         raise ApiError(503, "Vinita's phone line is not registered with the PBX. Try again shortly.") from exc
+    except NumberBusy as exc:
+        return JSONResponse(
+            envelope(exc.session.public(), "Vinita is already on a call with this number.", success=False),
+            status_code=409,
+        )
     except CapacityError as exc:
         raise ApiError(429, "Vinita is on the maximum number of calls. Try again shortly.") from exc
     return ok(session.public(), "Calling.", 201)
