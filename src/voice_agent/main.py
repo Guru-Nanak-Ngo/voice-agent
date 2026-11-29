@@ -17,6 +17,8 @@ from voice_agent.config import Settings, get_settings
 from voice_agent.console.bus import ConsoleBus
 from voice_agent.console.routes import router as console_router
 from voice_agent.events.webhooks import WebhookSender
+from voice_agent.followups.pingram import PingramClient
+from voice_agent.followups.service import FollowUpService
 from voice_agent.sessions.models import CallSession, Outcome
 from voice_agent.sessions.store import SessionStore
 from voice_agent.telephony.service import CallManager
@@ -94,6 +96,17 @@ def create_app(
             )
 
         app.state.finish = finish
+        key = settings.pingram_api_key.get_secret_value()
+        app.state.followups = FollowUpService(
+            PingramClient(client, api_key=key, base_url=settings.pingram_base_url) if key else None,
+            notification_type=settings.pingram_notification_type,
+            hospital=settings.hospital_name,
+            hospital_phone=settings.hospital_phone,
+            email_from_name=settings.pingram_email_from_name,
+            email_from_address=settings.pingram_email_from_address,
+            email_reply_to=settings.pingram_email_reply_to,
+            sms_from=settings.pingram_sms_from,
+        )
         app.state.calls = CallManager(
             settings=settings,
             store=app.state.store,
@@ -117,7 +130,10 @@ def create_app(
 
         task = asyncio.create_task(sweeper())
         sip_state = "on" if settings.sip_enabled or sip_ua else "off"
-        logger.info(f"voice agent up: backend_mode={settings.backend_mode}, sip={sip_state}")
+        logger.info(
+            f"voice agent up: backend_mode={settings.backend_mode}, sip={sip_state}, "
+            f"followups={'on' if app.state.followups.enabled else 'off'}"
+        )
         try:
             yield
         finally:

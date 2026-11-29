@@ -1,6 +1,6 @@
 # What the voice agent uses from the backend, and what is still missing
 
-Status: **Agreed endpoints in use**, plus a **short list of asks** for the backend team · Checked against `backend@600859a`
+Status: **Agreed endpoints in use**, plus a **short list of asks** for the backend team · Checked against `backend@6f6e0e1`
 
 Vinita now calls the backend's **real** patient, scheduling and appointment endpoints (`src/voice_agent/backend/client.py`). They follow `backend/docs/README.md`: `/api/v1`, the envelope, ULIDs, and `X-Request-Id` = the agent's call session id, so one call's actions appear together in `GET /api/v1/audit-logs?request_id=<session_id>`. The in-memory stand-in (`backend/mock.py`, `BACKEND_MODE=mock`) behaves the same way, for tests and local work.
 
@@ -27,24 +27,13 @@ What she says depends on the booking's status: `pending` → *"your request is r
 
 ## 2. Asks for the backend team
 
-### a. A service account for Vinita (needed before go-live)
+### a. Service account: **done** in `backend@6f6e0e1`
 
-Today she can use a **receptionist** token for testing (set `BACKEND_MODE=http`, `BACKEND_URL`, `BACKEND_TOKEN` in the agent's `.env`). Before go-live, please add a narrow `voice_agent` role in `config/rbac.php`:
+The backend added the `AI Booking Agent` account (role `ai_agent`) with a long-lived token. An admin generates it under **Settings → AI agent** (`POST /api/v1/settings/ai-agent/token`, see `backend/docs/ai-agent.md`). Put the token in the agent's `.env` as `BACKEND_TOKEN`, with `BACKEND_MODE=http` and `BACKEND_URL=https://nanak-api.techlup.co.ke`. The role covers everything in section 1. A `401` means the token was rotated, revoked or has expired.
 
-```
-patients.view  patients.create
-departments.view  schedules.view
-appointments.view  appointments.create  appointments.reschedule  appointments.cancel
-```
+### b. Booking channel: **done** in `backend@6f6e0e1`
 
-Also:
-- a user `voice.agent@…` with that role
-- a **long-lived** Sanctum token (`SANCTUM_EXPIRATION` defaults to 7 days), or an artisan command that rotates it
-- exempting it from the `throttle:api` limit, since one call makes about 5–10 requests
-
-### b. A booking channel for phone/AI bookings (nice to have)
-
-`channel` is `staff | walk_in | public_web | patient_app`, so Vinita's bookings currently show as `staff` (identifiable only through `staff_notes`). Please add `voice` (or `phone_ai`) and accept `channel: "voice"` on `POST /appointments`, so reception can filter them.
+Bookings made with the agent token get `channel: "ai_agent"`, and new callers get `source: "ai_agent"`. Staff can filter them with `GET /appointments?channel=ai_agent`.
 
 ### c. Post-visit survey answers (needed for surveys)
 
@@ -64,7 +53,11 @@ There's no feedback endpoint yet. Vinita already sends the answers in the **`ses
 
 Vinita detects automatically when the endpoint exists. Until then she uses the webhook.
 
-### d. Receiving call events and scheduling surveys
+### d. Discharge follow-ups
+
+On `POST /visits/{id}/checkout`, call the agent's `POST /v1/followups`. Send the patient's name, phone and email, the visit, and `follow_up` / `patient_advice` / `medications` from the signed consultation notes, plus the next appointment if one exists. See [followups.md](followups.md). Send only for patients who agreed to be contacted. Store the returned `id` and tracking ids on the visit.
+
+### e. Receiving call events and scheduling surveys
 
 | Piece | Notes |
 |---|---|

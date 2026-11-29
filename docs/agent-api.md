@@ -21,6 +21,7 @@ Responses use the backend envelope: `{ "success", "message", "data", "meta", "er
 | POST | `/v1/calls` | Place an outbound call |
 | GET | `/v1/calls/{session_id}` | Call status and outcome (inbound or outbound) |
 | POST | `/v1/calls/{session_id}/hangup` | Ask Vinita to say goodbye and hang up |
+| POST | `/v1/followups` | Send a discharge follow-up email + SMS. See [followups.md](followups.md) |
 
 ---
 

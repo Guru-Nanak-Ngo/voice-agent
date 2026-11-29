@@ -72,6 +72,17 @@ class Settings(BaseSettings):
     triage_min_confidence: float = 0.5
     triage_timeout_secs: float = 4.0
 
+    # Discharge follow-ups (POST /v1/followups): email + SMS through Pingram (pingram.io)
+    hospital_name: str = "Guru Nanak Hospital"
+    hospital_phone: str = ""  # shown in follow-ups ("call us on …"); empty = left out
+    pingram_api_key: SecretStr = SecretStr("")  # secret key, pingram_sk_…; empty = follow-ups disabled
+    pingram_base_url: str = "https://api.pingram.io"  # EU: https://api.eu.pingram.io · CA: https://api.ca.pingram.io
+    pingram_notification_type: str = "discharge_followup"
+    pingram_email_from_name: str = ""  # default: hospital_name
+    pingram_email_from_address: str = ""  # a verified sender domain in Pingram; empty = Pingram's default
+    pingram_email_reply_to: str = ""
+    pingram_sms_from: str = ""  # a dedicated number on the Pingram account; empty = Pingram's default
+
     @property
     def sip_enabled(self) -> bool:
         return bool(self.sip_username and self.sip_domain and self.sip_ws_url)

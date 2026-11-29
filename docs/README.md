@@ -10,6 +10,7 @@ The voice agent, **Vinita**, is a **Python service that owns the hospital's AI p
 | [agent-api.md](agent-api.md) | HTTP + WebSocket API **exposed by the voice agent**, which the backend calls | voice agent |
 | [webhooks.md](webhooks.md) | Events the agent **sends to the backend** (call started/ended, transfer, escalation), with signing | backend receives |
 | [backend-requirements.md](backend-requirements.md) | REST endpoints, role and permissions the agent **needs from the backend** | backend |
+| [followups.md](followups.md) | Discharge follow-up email + SMS (`POST /v1/followups`, Pingram) | backend calls on checkout |
 | [call-flows.md](call-flows.md) | What the agent says and does in the booking and survey calls | voice agent |
 | [research.md](research.md) | Background research and design decisions | — |
 
@@ -39,4 +40,5 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 | Webhooks | **Draft**: signer implemented, events defined |
 | Backend endpoints for the agent | **Partly built** in `backend@dd3c4fd` (patients, availability, appointments, fees). Agent client not yet aligned. Still missing: `voice_agent` role, feedback, voice webhooks |
 | Booking & survey conversation | Scaffolded on mock backend |
+| Discharge follow-ups (`POST /v1/followups`) | **Draft**: email + SMS via Pingram, tested against recorded API shapes. Not yet sent with a real key; Kenyan SMS support unconfirmed |
 | Live console (`/console`) | **Working**, display only: Vinita's state, live soundwaves, caller transcription, Vinita's replies, and her thinking (goals, tools, emergency checks). Off by default (`CONSOLE_ENABLED`) |
