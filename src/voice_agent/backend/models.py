@@ -13,6 +13,7 @@ class Patient(BaseModel):
     last_name: str = ""
     full_name: str = ""
     phone: str | None = None  # backend stores M-Pesa format, 2547XXXXXXXX
+    email: str | None = None
     date_of_birth: date | None = None
     gender: str | None = None
     registration_status: str | None = None  # provisional | registered

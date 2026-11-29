@@ -8,6 +8,20 @@ When a patient is discharged, the backend asks the agent to send them a **follow
 - **The SMS is short and private:** greeting, follow-up instruction, next appointment, and "come back / emergency". It leaves out medicines and advice, because phones are often shared. The email has everything.
 - **Language:** English or Kiswahili (`language`). Doctors write their notes in English, so the instructions stay in English inside a Kiswahili message.
 
+## Emails Vinita sends after a call
+
+These go through the same Pingram account, as email only:
+
+| After | Email | Sent to |
+|---|---|---|
+| A booking call that booked, moved or cancelled an appointment | Confirmation: reference, date and time, doctor or clinic, and what the status means (*received, the hospital will confirm* · *pay by M-Pesa* · *confirmed, arrive 15 minutes early* · *cancelled*) | The address the caller spelled and confirmed on the call, else the patient's `email` on record |
+| A completed survey call | Thank-you (plus *our team will call you back* if they're not feeling better) | The patient's `email` on record |
+
+- On a booking call, if the patient has **no email on record**, Vinita offers to email the confirmation. She asks the caller to spell the address, reads it back letter by letter, and uses it only after the caller confirms. She doesn't save it to the patient record, because the `ai_agent` role can't update patients.
+- With no address, nothing is sent. A failed email never affects the call.
+- Settings: `BOOKING_EMAIL_ENABLED`, `SURVEY_EMAIL_ENABLED` (both on by default, and only active when `PINGRAM_API_KEY` is set).
+- **Possible duplicates:** the backend also emails patients on booking changes (`App\Notifications\AppointmentUpdate`), but today `MAIL_MAILER=log`, so nothing actually goes out. When the backend's mail goes live, turn one of them off (for example `BOOKING_EMAIL_ENABLED=false`) so patients don't get two.
+
 ## When the backend should call it
 
 On **`POST /visits/{id}/checkout`**, once the visit is closed. Check the patient has agreed to be contacted (Kenya Data Protection Act 2019), and that they have an email and/or phone.
@@ -39,7 +53,8 @@ Headers as in [agent-api.md](agent-api.md) (`Authorization: Bearer <AGENT_API_KE
 
 | Field | Rules |
 |---|---|
-| `visit_id` | required, ULID. **One follow-up per visit** |
+| `visit_id` | ULID. **One follow-up per visit** |
+| `appointment_id` | ULID, instead of `visit_id` (the console's Email tab uses it). One follow-up per appointment. Leave both out for a one-off email |
 | `patient.first_name` | required |
 | `patient.phone` | Kenyan mobile in any format (sent as `+2547…`) |
 | `patient.email` | email |

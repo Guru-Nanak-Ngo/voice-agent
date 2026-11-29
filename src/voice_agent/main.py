@@ -94,7 +94,20 @@ def create_app(
                 appointment_ids=session.appointment_ids,
                 feedback_id=session.feedback_id,
             )
+            if app.state.followups.enabled and (session.appointment_ids or session.survey):
+                task = asyncio.create_task(  # background: never delays the hang-up
+                    app.state.followups.after_call(
+                        session,
+                        app.state.backend_for(session.id),
+                        agent=settings.agent_name,
+                        booking=settings.booking_email_enabled,
+                        survey=settings.survey_email_enabled,
+                    )
+                )
+                background.add(task)
+                task.add_done_callback(background.discard)
 
+        background: set[asyncio.Task] = set()
         app.state.finish = finish
         key = settings.pingram_api_key.get_secret_value()
         app.state.followups = FollowUpService(
@@ -107,6 +120,7 @@ def create_app(
             email_reply_to=settings.pingram_email_reply_to,
             sms_from=settings.pingram_sms_from,
             sms_enabled=settings.followup_sms_enabled,
+            on_email=lambda e: app.state.console.publish(None, "email", **e),
         )
         app.state.calls = CallManager(
             settings=settings,

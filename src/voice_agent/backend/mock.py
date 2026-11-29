@@ -54,7 +54,9 @@ class MockBackend:
         self.appointments: dict[str, Appointment] = {}
         self.feedback: dict[str, Feedback] = {}
 
-        amina = self._add_patient("Amina", "Wanjiku", DEMO_PATIENT_PHONE, date(1985, 4, 12), "registered")
+        amina = self._add_patient(
+            "Amina", "Wanjiku", DEMO_PATIENT_PHONE, date(1985, 4, 12), "registered", email="amina.wanjiku@example.com"
+        )  # fictional
         juma = self._add_patient("Juma", "Hassan", "+254722111222", date(1979, 2, 1), "registered")
         mary = self._add_patient("Mary", "Achieng", "+254733444555", date(1992, 9, 30), "registered")
         today = nairobi_today()  # recent completed visits: post-visit survey candidates
@@ -67,7 +69,7 @@ class MockBackend:
             self.appointments[appt_id] = self._appointment(appt_id, patient, doctor, start, "completed", "Completed")
 
     # --- helpers -----------------------------------------------------------------
-    def _add_patient(self, first, last, phone, dob, status="provisional") -> Patient:
+    def _add_patient(self, first, last, phone, dob, status="provisional", email=None) -> Patient:
         p = Patient(
             id=ulid(),
             patient_no=f"GNH-{len(self.patients) + 1:06d}",
@@ -75,6 +77,7 @@ class MockBackend:
             last_name=last,
             full_name=f"{first} {last}",
             phone=_msisdn(phone),
+            email=email,
             date_of_birth=dob,
             registration_status=status,
         )
@@ -140,6 +143,11 @@ class MockBackend:
             if same_name and same_phone(p.phone, phone) and p.date_of_birth == date_of_birth:
                 return p
         return self._add_patient(first_name, last_name, phone, date_of_birth)
+
+    async def get_patient(self, patient_id) -> Patient:
+        if patient_id not in self.patients:
+            raise BackendError(404, "Resource not found.")
+        return self.patients[patient_id]
 
     async def list_departments(self) -> list[Department]:
         return list(self.departments)

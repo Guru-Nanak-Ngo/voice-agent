@@ -142,3 +142,79 @@ def test_sms_off_by_default_is_skipped_and_email_still_sent(settings):
     assert r.status_code == 201
     assert r.json()["data"]["channels"]["sms"] == {"status": "skipped", "reason": "SMS follow-ups are turned off"}
     assert r.json()["data"]["channels"]["email"]["status"] == "sent" and sms.call_count == 0
+
+
+# --- after-call emails ---------------------------------------------------------------------------
+class FakePingram:
+    def __init__(self, fail=False):
+        self.sent, self.fail = [], fail
+
+    async def send_email(self, **kw):
+        from voice_agent.followups.pingram import PingramError
+
+        if self.fail:
+            raise PingramError(400, "Invalid address")
+        self.sent.append(kw)
+        return "t-1"
+
+
+def _service(pingram, log):
+    from voice_agent.followups.service import FollowUpService
+
+    return FollowUpService(pingram, notification_type="t", hospital="Guru Nanak Hospital", on_email=log.append)
+
+
+async def test_booking_on_a_call_is_emailed_to_the_address_on_file():
+    from voice_agent.backend import MockBackend
+    from voice_agent.backend.client import nairobi_today
+    from voice_agent.backend.mock import DEMO_PATIENT_PHONE
+
+    from conftest import make_session
+
+    hms = MockBackend()
+    patient = (await hms.find_patients_by_phone(DEMO_PATIENT_PHONE))[0]
+    day = nairobi_today() + timedelta(days=1)
+    slot = (await hms.availability(department="general-opd", date_from=day, date_to=day + timedelta(days=6)))[0]
+    appt = await hms.book_appointment(patient_id=patient.id, start_at=slot.start_at, department="general-opd")
+    session = make_session()
+    session.appointment_ids.append(appt.id)
+    pingram, log = FakePingram(), []
+    result = await _service(pingram, log).after_call(session, hms, agent="Vinita")
+    assert result == [{"status": "sent", "tracking_id": "t-1"}]
+    mail = pingram.sent[0]
+    assert mail["to"] == "amina.wanjiku@example.com" and appt.reference in mail["subject"]
+    assert "Hello Amina" in mail["html"] and "received your appointment request" in mail["html"]  # pending
+    assert log[0]["kind"] == "booking" and log[0]["status"] == "sent"
+
+    session.contact_email = "spelled@example.com"  # an address the caller gave and confirmed wins
+    await _service(pingram, []).after_call(session, hms, agent="Vinita")
+    assert pingram.sent[-1]["to"] == "spelled@example.com"
+
+
+async def test_survey_thank_you_and_no_email_means_nothing_sent():
+    from voice_agent.backend import MockBackend
+
+    from conftest import make_session
+
+    hms = MockBackend()
+    session = make_session("survey")
+    session.survey = {"overall_rating": 2, "health_concern": True}
+    pingram, log = FakePingram(), []
+    await _service(pingram, log).after_call(session, hms, agent="Vinita")
+    assert pingram.sent[0]["subject"] == "Thank you for your feedback" and "call you back" in pingram.sent[0]["html"]
+
+    unknown = make_session(patient_phone="+254799000111")  # no appointments, no email: nothing to send
+    assert await _service(FakePingram(), []).after_call(unknown, hms, agent="Vinita") == []
+    failing, log = FakePingram(fail=True), []
+    assert (await _service(failing, log).after_call(session, hms, agent="Vinita"))[0]["status"] == "failed"
+    assert log[0]["status"] == "failed" and log[0]["error"] == "Invalid address"
+
+
+def test_console_followup_by_appointment_with_email_only(app_client):
+    c, router = app_client
+    router.post(f"{PINGRAM}/email").mock(return_value=httpx.Response(200, json={"trackingId": "t-mail"}))
+    patient = {"first_name": "Wanjiku", "email": "w@example.com"}
+    b = {"appointment_id": VISIT_ID, "channels": ["email"], "patient": patient, "follow_up": "Review in 3 days."}
+    r = c.post("/v1/followups", headers=AUTH, json=b)
+    assert r.status_code == 201 and r.json()["data"]["appointment_id"] == VISIT_ID
+    assert c.post("/v1/followups", headers=AUTH, json=b).status_code == 409  # one per appointment

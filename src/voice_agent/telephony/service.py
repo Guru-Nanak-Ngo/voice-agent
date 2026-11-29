@@ -218,6 +218,8 @@ class CallManager:
             backend=self._backend_for(session.id),
             events=self.events,
             agent_name=self.settings.agent_name,
+            email_enabled=self.settings.booking_email_enabled
+            and bool(self.settings.pingram_api_key.get_secret_value()),
             transfer_targets=self.transfer_targets,
             console=self.console,
         )

@@ -1,6 +1,6 @@
 """Drive flow handlers directly (no audio, no LLM) against the mock backend."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from voice_agent.backend.client import nairobi_today
 from voice_agent.backend.mock import DEMO_SURVEY_APPOINTMENT_ID, MockBackend
@@ -275,3 +275,27 @@ async def test_goodbye_is_fixed_text_so_the_call_never_ends_in_silence():
     sw = _ctx(language="sw")
     _, node = await end_call({}, FakeFlowManager(sw))
     assert node["pre_actions"][0]["text"].startswith("Asante kwa kupiga simu")
+
+
+async def test_booking_offers_email_when_none_on_file_and_needs_a_confirmed_address():
+    ctx = _ctx(patient_phone="+254799000111")
+    ctx.email_enabled = True
+    ctx.patient = await ctx.backend.register_patient(
+        first_name="Kevin", last_name="Mwangi", phone="+254799000111", date_of_birth=date(2001, 7, 9)
+    )
+    node = booking._after_booking_node(ctx, "Booked.")
+    assert node["name"] == "email_offer"
+    fm = FakeFlowManager(ctx)
+    r, node = await booking._email_answer({"wants_email": True, "email": "kevin at mail"}, fm)
+    assert node is None and "not a full email" in r["message"]
+    r, node = await booking._email_answer({"wants_email": True, "email": "Kevin.M@example.com"}, fm)
+    assert node is None and ctx.session.contact_email is None  # not read back yet
+    _, node = await booking._email_answer(
+        {"wants_email": True, "email": "Kevin.M@example.com", "caller_confirmed": True}, fm
+    )
+    assert node["name"] == "anything_else" and ctx.session.contact_email == "kevin.m@example.com"
+
+    ctx.patient.email = "on.file@example.com"  # an address on the record: no need to ask
+    assert booking._after_booking_node(ctx, "Booked.")["name"] == "anything_else"
+    ctx.email_enabled = False
+    assert booking._after_booking_node(ctx, "Booked.")["name"] == "anything_else"

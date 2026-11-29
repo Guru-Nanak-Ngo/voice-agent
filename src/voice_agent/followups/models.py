@@ -63,7 +63,9 @@ class NextAppointment(BaseModel):
 
 
 class FollowUpRequest(BaseModel):
-    visit_id: str = Field(pattern=ULID_PATTERN)
+    # One follow-up per visit (or per appointment, when sent from the console). Both optional for a one-off email.
+    visit_id: str | None = Field(default=None, pattern=ULID_PATTERN)
+    appointment_id: str | None = Field(default=None, pattern=ULID_PATTERN)
     visit_no: str | None = Field(default=None, max_length=32)
     patient: FollowUpPatient
     department: str | None = Field(default=None, max_length=200)
@@ -93,6 +95,10 @@ class FollowUpRequest(BaseModel):
         if not any(self.address(c) for c in self.channels):
             raise ValueError("The patient needs an email or phone for the requested channels.")
         return self
+
+    @property
+    def key(self) -> str | None:
+        return self.visit_id or self.appointment_id
 
     def address(self, channel: Channel) -> str | None:
         return self.patient.email if channel is Channel.EMAIL else self.patient.phone

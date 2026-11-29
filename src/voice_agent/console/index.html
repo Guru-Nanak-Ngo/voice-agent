@@ -155,6 +155,35 @@
   #gate { position: fixed; inset: 0; background: rgba(4, 22, 131, .45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
   #gate .panel { max-width: 420px; width: 100%; padding: 22px; gap: 4px; }
   #gate strong { font-size: 18px; color: var(--color-brand-dark); }
+  /* header buttons (Refresh) and End call */
+  .head-btn { appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 14px; border-radius: 999px;
+              border: 1px solid rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .1); color: #fff; font: 650 13px var(--font); cursor: pointer;
+              transition: background-color .15s var(--ease); }
+  .head-btn:hover { background: rgba(255, 255, 255, .22); }
+  .head-btn:disabled { opacity: .6; cursor: wait; }
+  .end-call { appearance: none; min-height: 40px; padding: 6px 22px; border: 1px solid var(--color-alert); border-radius: var(--radius);
+              background: var(--color-alert); color: #fff; font: 650 14px var(--font); cursor: pointer; box-shadow: var(--shadow-1); }
+  .end-call:hover:not(:disabled) { background: #7d1013; border-color: #7d1013; }
+  .end-call:disabled { opacity: .55; cursor: wait; }
+  .end-call[hidden] { display: none; }
+
+  /* Email tab */
+  main.email-mode > .panel:not(.email-view) { display: none; }
+  .email-view { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(300px, 460px) minmax(0, 1fr); gap: 0; overflow: hidden; }
+  .email-view[hidden] { display: none; }
+  @media (max-width: 900px) { .email-view { grid-template-columns: 1fr; } }
+  .email-view .dial { margin: 0; padding: 18px; border-top: 0; border-right: 1px solid var(--line); overflow: auto; }
+  .email-view textarea { width: 100%; min-height: 80px; padding: 8px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius);
+                         font: inherit; color: var(--color-text); resize: vertical; }
+  .email-view textarea:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px rgba(5, 40, 227, .12); outline: none; }
+  .email-view .hint { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+  .email-log { display: flex; flex-direction: column; min-height: 0; }
+  .email-log h2 { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 14px 18px 12px;
+                  background: var(--color-surface-muted); border-bottom: 1px solid var(--line); }
+  .mail { border: 1px solid var(--line); border-left: 4px solid var(--color-success); border-radius: var(--radius); padding: 8px 12px; margin: 10px 0; font-size: 14px; }
+  .mail.failed { border-left-color: var(--color-alert); background: var(--color-alert-surface); }
+  .mail .k { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .mail .s { font-weight: 650; }
   code { font-family: var(--mono); font-size: .9em; background: var(--chip); padding: 1px 5px; border-radius: var(--radius-sm); }
 </style>
 </head>
@@ -168,10 +197,12 @@
       </div>
       <span id="conn" class="pill">connecting…</span>
       <span id="sip" class="pill">phone line: unknown</span>
+      <button type="button" class="head-btn" id="refresh" title="Reload calls, visits and emails">⟳ Refresh</button>
     </div>
     <nav class="tabs" role="tablist" aria-label="Call direction">
       <button role="tab" id="tab-inbound" data-tab="inbound" aria-selected="true">Inbound <span class="badge" id="badge-inbound"></span></button>
       <button role="tab" id="tab-outbound" data-tab="outbound" aria-selected="false">Outbound <span class="badge" id="badge-outbound"></span></button>
+      <button role="tab" id="tab-email" data-tab="email" aria-selected="false">Email <span class="badge" id="badge-email"></span></button>
     </nav>
   </div>
   <div class="accent-bar"></div>
@@ -183,6 +214,7 @@
     <div class="name">Vinita</div>
     <div class="state" id="state">Waiting for a call</div>
     <div class="callinfo" id="callinfo"></div>
+    <button type="button" class="end-call" id="end-call" hidden>End call</button>
     <div class="waves">
       <div class="wave"><label><span>Vinita's voice</span><span id="lvl-agent"></span></label><canvas id="wave-agent"></canvas></div>
       <div class="wave"><label><span>Caller's voice</span><span id="lvl-caller"></span></label><canvas id="wave-caller"></canvas></div>
@@ -218,6 +250,32 @@
     <h2>What Vinita is thinking</h2>
     <div class="scroll" id="think"><div class="empty">Her goal, the tools she uses and her emergency checks appear here.</div></div>
   </section>
+  <section class="panel email-view" id="email-view" hidden>
+    <form class="dial" id="mail-form" autocomplete="off">
+      <h3>Send a follow-up email</h3>
+      <label for="m-appt">Visit (optional, completed in the last 14 days)</label>
+      <select id="m-appt"><option value="">Loading visits…</option></select>
+      <p class="hint">Picking a visit fills in the name. One follow-up per visit.</p>
+      <label for="m-to">Patient's email</label>
+      <input id="m-to" type="email" placeholder="name@example.com" required>
+      <div class="dial-row">
+        <div><label for="m-name">First name</label><input id="m-name" required></div>
+        <div><label for="m-lang">Language</label>
+          <select id="m-lang"><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+      </div>
+      <label for="m-follow">Doctor's follow-up instructions</label>
+      <textarea id="m-follow" placeholder="e.g. Review in 3 days if not improving."></textarea>
+      <label for="m-advice">Advice (optional)</label>
+      <textarea id="m-advice" placeholder="e.g. Drink plenty of fluids."></textarea>
+      <p class="hint">Sent as written, with the hospital's greeting and the 999 / 112 emergency line.</p>
+      <button type="submit" id="m-go">Send email</button>
+      <div class="dial-msg" id="m-msg" role="status"></div>
+    </form>
+    <div class="email-log">
+      <h2>Emails sent</h2>
+      <div class="scroll" id="mails"><div class="empty">Emails Vinita sends appear here: booking confirmations and survey thank-yous after calls, and follow-ups sent from this tab.</div></div>
+    </div>
+  </section>
 </main>
 
 <div id="gate"><div class="panel">
@@ -241,7 +299,7 @@ const GOALS = {
   verify: "Confirming who is calling", register: "Registering a new patient", intent: "Finding out what the caller needs",
   doctor: "Choosing the right doctor", slots: "Finding free appointment times", confirm: "Reading the booking back for confirmation",
   pick: "Working out which appointment they mean", confirm_cancel: "Confirming the cancellation", anything_else: "Checking if they need anything else",
-  consent: "Asking if they have time for the survey", overall: "Asking for an overall rating", details: "Asking about the doctor, waiting time and cleanliness",
+  consent: "Asking if they have time for the survey", identify: "Checking who answered the phone", email_offer: "Offering the confirmation by email", overall: "Asking for an overall rating", details: "Asking about the doctor, waiting time and cleanliness",
   comment: "Listening to their feedback", health: "Checking how they are feeling now", emergency: "Handling an emergency", end: "Wrapping up the call",
 };
 const TOOLS = {
@@ -251,7 +309,8 @@ const TOOLS = {
   cancel_appointment: "Cancelling the appointment", anything_else: "Checking for anything else", transfer_to_human: "Asking for a staff member",
   report_emergency: "Reporting an emergency", end_call: "Ending the call", consent_answer: "Noting their answer to the survey request",
   record_overall_rating: "Saving the overall rating", record_detail_ratings: "Saving the detailed ratings", record_comment: "Saving their feedback",
-  record_health: "Noting how they feel (and saving the survey)",
+  record_health: "Noting how they feel (and saving the survey)", identity_answer: "Noting who answered", email_answer: "Noting the email address",
+  select_clinic: "Choosing a clinic",
 };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -263,15 +322,16 @@ function brief(obj) {
 }
 
 // ---- live connection ---------------------------------------------------------
+let sock = null;
 function connect() {
   if (!apiKey) { $("gate").style.display = "flex"; return; }
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/console/stream`);
+  const ws = sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/v1/console/stream`);
   ws.onopen = () => ws.send(JSON.stringify({ api_key: apiKey }));
   ws.onmessage = (m) => {
     const ev = JSON.parse(m.data);
     if (ev.type === "snapshot") {
       pill("conn", "live", "ok"); $("gate").style.display = "none"; showSip(ev.sip);
-      calls.clear(); ev.events.forEach(ingest);
+      calls.clear(); mails.length = 0; ev.events.forEach(ingest);
       for (const t of ["inbound", "outbound"]) selectedByTab[t] = latestLive(t) || lastOf(t);
       selected = selectedByTab[tab];
       renderAll();
@@ -289,11 +349,20 @@ function connect() {
     }
   };
   ws.onclose = (e) => {
+    if (ws !== sock) return;  // replaced by Refresh
     if (e.code === 4401) { pill("conn", "wrong key", "bad"); apiKey = ""; store.set("vinita_key", ""); $("gate").style.display = "flex"; return; }
     if (e.code === 4404) { pill("conn", "console disabled", "bad"); return; }
     pill("conn", "reconnecting…", ""); setTimeout(connect, 2000);
   };
 }
+// Refresh: reconnect (fresh snapshot of calls and emails) and reload the visit lists
+$("refresh").onclick = () => {
+  const b = $("refresh"); b.disabled = true; setTimeout(() => { b.disabled = false; }, 800);
+  if (sock) { const old = sock; sock = null; old.close(); }
+  connect();
+  if (!$("d-appt-wrap").hidden) loadVisits($("d-appt"), $("d-msg"));
+  if (tab === "email") loadVisits($("m-appt"), $("m-msg"));
+};
 function pill(id, text, cls) { const p = $(id); p.textContent = text; p.className = `pill ${cls}`; }
 function showSip(s) { if (s) s.registered ? pill("sip", `phone line ${s.extension} ready`, "ok") : pill("sip", "phone line offline", "bad"); }
 function dirOf(info) { return info.direction === "outbound" ? "outbound" : "inbound"; }  // browser tests count as inbound
@@ -301,11 +370,12 @@ function latestLive(t) { let id = null; for (const [k, c] of calls) if (c.info.s
 function lastOf(t) { let id = null; for (const [k, c] of calls) if (dirOf(c.info) === t) id = k; return id; }
 
 // ---- tabs: Inbound / Outbound ------------------------------------------------------
-let tab = store.get("vinita_tab") === "outbound" ? "outbound" : "inbound";
+let tab = ["outbound", "email"].includes(store.get("vinita_tab")) ? store.get("vinita_tab") : "inbound";
 const selectedByTab = { inbound: null, outbound: null };
 function switchTab(t) {
-  if (selected) selectedByTab[tab] = selected;
+  if (selected && tab !== "email") selectedByTab[tab] = selected;
   tab = t; store.set("vinita_tab", t);
+  if (t === "email") { renderAll(); loadVisits($("m-appt"), $("m-msg")); return; }
   selected = selectedByTab[t] || latestLive(t) || lastOf(t);
   $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
   renderAll();
@@ -317,12 +387,18 @@ function renderTabs() {
     let live = 0; for (const c of calls.values()) if (dirOf(c.info) === t && c.info.status !== "ended") live++;
     $(`badge-${t}`).textContent = live ? `${live} live` : "";
   }
+  $("tab-email").setAttribute("aria-selected", String(tab === "email"));
+  $("badge-email").textContent = mails.length ? String(mails.length) : "";
+  document.querySelector("main").classList.toggle("email-mode", tab === "email");
+  $("email-view").hidden = tab !== "email";
   $("dial").hidden = tab !== "outbound";
   document.querySelector(".calls h3").textContent = tab === "outbound" ? "Outgoing calls" : "Incoming calls";
 }
 
 const testSessions = new Set();  // simulated browser calls: never shown, the console is for real phone calls
+const mails = [];  // email log (type "email": booking/survey/follow-up emails)
 function ingest(ev) {
+  if (ev.type === "email") { mails.push(ev); return; }
   if (!ev.session_id || testSessions.has(ev.session_id)) return;
   if (ev.type === "call.created" && ev.channel === "browser") { testSessions.add(ev.session_id); calls.delete(ev.session_id); return; }
   let c = calls.get(ev.session_id);
@@ -350,7 +426,21 @@ function currentState(c) {
   return state;
 }
 
-function renderAll() { renderTabs(); renderCalls(); renderStage(); renderConvo(); renderThink(); }
+function renderAll() { renderTabs(); renderCalls(); renderStage(); renderConvo(); renderThink(); renderMails(); }
+
+const KINDS = { booking: "Booking confirmation", survey: "Survey thank-you", followup: "Follow-up" };
+function renderMails() {
+  const box = $("mails");
+  if (!mails.length) { box.replaceChildren(el("div", "empty", "Emails Vinita sends appear here: booking confirmations and survey thank-yous after calls, and follow-ups sent from this tab.")); return; }
+  box.replaceChildren();
+  [...mails].reverse().forEach((m) => {
+    const d = el("div", `mail ${m.status === "failed" ? "failed" : ""}`);
+    const at = m.ts ? new Date(m.ts).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+    d.append(el("div", "k", `${KINDS[m.kind] || m.kind} · ${m.status}${at ? " · " + at : ""}`), el("div", "s", m.subject || ""),
+             el("div", "", `To ${m.to}${m.error ? " · " + m.error : ""}`));
+    box.append(d);
+  });
+}
 
 function renderCalls() {
   const ul = $("calls"); ul.replaceChildren();
@@ -373,6 +463,8 @@ function renderStage() {
   const c = calls.get(selected), [st, label] = currentState(c);
   $("stage").className = `panel stage state-${st}`;
   $("state").textContent = label;
+  const end = $("end-call");
+  end.hidden = !c || c.info.status === "ended";
   if (!c) { $("callinfo").textContent = ""; return; }
   const { info } = c;
   const dir = info.direction === "outbound" ? "Outgoing" : "Incoming";
@@ -475,10 +567,9 @@ const purposeSel = $("d-purpose");
 purposeSel.onchange = () => {
   const survey = purposeSel.value === "survey";
   $("d-appt-wrap").hidden = !survey;
-  if (survey) loadVisits();
+  if (survey) loadVisits($("d-appt"), $("d-msg"));
 };
-async function loadVisits() {
-  const sel = $("d-appt"), msg = $("d-msg");
+async function loadVisits(sel, msg) {
   sel.replaceChildren(el("option", "", "Loading visits…")); sel.value = ""; sel.disabled = true;
   try {
     const r = await fetch("/v1/console/appointments?days=14", { headers: { "Accept": "application/json", "Authorization": `Bearer ${apiKey}` } });
@@ -490,7 +581,7 @@ async function loadVisits() {
     for (const v of body.data) {
       const day = new Date(v.start_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
       const o = el("option", "", `${v.reference || v.id} · ${v.patient_name || "patient"} · ${v.with} · ${day}`);
-      o.value = v.id; o.dataset.phone = v.patient_phone || ""; sel.append(o);
+      o.value = v.id; o.dataset.phone = v.patient_phone || ""; o.dataset.name = v.patient_name || ""; sel.append(o);
     }
     msg.className = "dial-msg"; msg.textContent = "";
   } catch (e) { sel.replaceChildren(el("option", "", "Could not load visits")); msg.className = "dial-msg err"; msg.textContent = e.message; }
@@ -516,6 +607,42 @@ $("dial").onsubmit = async (ev) => {
     }
     selected = selectedByTab.outbound = body.data.session_id; $("follow").checked = true; waves.agent.clear(); waves.caller.clear();
     msg.textContent = `Calling ${$("d-phone").value.trim()}…`; renderAll();
+  } catch (e) { msg.className = "dial-msg err"; msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+};
+
+// ---- end call -------------------------------------------------------------------------
+$("end-call").onclick = async () => {
+  const b = $("end-call"), id = selected;
+  if (!id || !confirm("End this call? Vinita says a short goodbye and hangs up.")) return;
+  b.disabled = true; b.textContent = "Ending…";
+  try {
+    const r = await fetch(`/v1/calls/${encodeURIComponent(id)}/hangup`, { method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+      body: JSON.stringify({ reason: "ended from the console" }) });
+    if (!r.ok && r.status !== 409) { const body = await r.json().catch(() => ({})); alert(body.message || r.statusText); }
+  } finally { b.disabled = false; b.textContent = "End call"; }
+};
+
+// ---- email tab --------------------------------------------------------------------------
+$("m-appt").onchange = () => {
+  const o = $("m-appt").selectedOptions[0];
+  if (o && o.dataset.name) $("m-name").value = o.dataset.name.split(" ")[0];
+};
+$("mail-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const msg = $("m-msg"), btn = $("m-go"); msg.className = "dial-msg"; msg.textContent = "Sending…"; btn.disabled = true;
+  const body = { appointment_id: $("m-appt").value || null, language: $("m-lang").value, channels: ["email"],
+                 patient: { first_name: $("m-name").value.trim(), email: $("m-to").value.trim() },
+                 follow_up: $("m-follow").value.trim() || null, patient_advice: $("m-advice").value.trim() || null };
+  try {
+    const r = await fetch("/v1/followups", { method: "POST", headers: { "Accept": "application/json", "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` }, body: JSON.stringify(body) });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const detail = res.errors ? Object.values(res.errors).flat().join(" ") : (res.data?.channels?.email?.error || "");
+      throw new Error(`${res.message || r.statusText}${detail ? " " + detail : ""}`);
+    }
+    msg.textContent = `Email sent to ${body.patient.email}.`;
+    $("m-follow").value = ""; $("m-advice").value = "";
   } catch (e) { msg.className = "dial-msg err"; msg.textContent = e.message; }
   finally { btn.disabled = false; }
 };

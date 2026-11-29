@@ -36,6 +36,7 @@ class HmsBackend(Protocol):
     async def register_patient(
         self, *, first_name: str, last_name: str, phone: str, date_of_birth: date | None
     ) -> Patient: ...
+    async def get_patient(self, patient_id: str) -> Patient: ...
     async def list_departments(self) -> list[Department]: ...
     async def list_practitioners(self, *, department: str | None = None) -> list[Practitioner]: ...
     async def availability(
@@ -120,6 +121,9 @@ class HttpBackend:
             if exc.status == 409 and existing:
                 return Patient(**await self._request("GET", f"/patients/{existing}"))
             raise
+
+    async def get_patient(self, patient_id: str) -> Patient:
+        return Patient(**await self._request("GET", f"/patients/{patient_id}"))
 
     # --- departments, practitioners, availability ----------------------------
     async def list_departments(self) -> list[Department]:

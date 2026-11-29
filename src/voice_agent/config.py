@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     pingram_email_from_address: str = ""  # a verified sender domain in Pingram; empty = Pingram's default
     pingram_email_reply_to: str = ""
     pingram_sms_from: str = ""  # a dedicated number on the Pingram account; empty = Pingram's default
+    # After-call emails through Pingram (needs PINGRAM_API_KEY): booking confirmation, survey thank-you
+    booking_email_enabled: bool = True
+    survey_email_enabled: bool = True
     # Off: Pingram can't text Kenyan numbers (live test 2026-11-29, error 21612). SMS requests are skipped.
     followup_sms_enabled: bool = False
 

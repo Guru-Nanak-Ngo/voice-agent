@@ -495,7 +495,59 @@ async def _confirm(args: FlowArgs, fm: FlowManager):
         "with": appt.doctor_label,
         "start_at": appt.start_at.isoformat(),
         "say": spoken(appt.start_at),
-    }, _anything_else_node(f"{_status_guidance(appt)} Give them the booking reference, reading say_reference slowly.")
+    }, _after_booking_node(
+        ctx, f"{_status_guidance(appt)} Give them the booking reference, reading say_reference slowly."
+    )
+
+
+# --- email confirmation ---------------------------------------------------
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _after_booking_node(ctx: CallContext, prefix: str) -> NodeConfig:
+    """The confirmation also goes by email: to the address on file, or one the caller spells now (optional)."""
+    if not ctx.email_enabled:
+        return _anything_else_node(prefix)
+    if ctx.patient and ctx.patient.email:
+        return _anything_else_node(prefix + " Say the confirmation will also be emailed to the address on their file.")
+    return {
+        "name": "email_offer",
+        "task_messages": task(
+            prefix + " Then ask if they would like the confirmation by email as well. If yes, ask them to spell "
+            "their email address slowly, then read it back letter by letter (say 'at' for @ and 'dot' for .) and "
+            "ask if it is correct. Only record it after they say it is correct. It is fine to say no."
+        ),
+        "functions": [
+            fn(
+                "email_answer",
+                "Whether the caller wants the confirmation by email, and the address they confirmed.",
+                _email_answer,
+                {
+                    "wants_email": {"type": "boolean"},
+                    "email": {"type": "string", "description": "The address exactly as spelled and confirmed."},
+                    "caller_confirmed": {
+                        "type": "boolean",
+                        "description": "true only if you read the address back and the caller said it is correct",
+                    },
+                },
+                ["wants_email"],
+            )
+        ],
+    }
+
+
+@needs_caller_answer
+async def _email_answer(args: FlowArgs, fm: FlowManager):
+    ctx = ctx_of(fm)
+    if not args.get("wants_email"):
+        return {"ok": True}, _anything_else_node("Say no problem.")
+    email = (args.get("email") or "").strip().lower().replace(" ", "")
+    if not _EMAIL.match(email):
+        return {"ok": False, "message": "That is not a full email address. Ask them to spell it again."}, None
+    if args.get("caller_confirmed") is not True:
+        return {"ok": False, "message": "Read the address back letter by letter and ask if it is correct."}, None
+    ctx.session.contact_email = email
+    return {"ok": True, "email": email}, _anything_else_node("Say the confirmation will be emailed after the call.")
 
 
 def _anything_else_node(prefix: str) -> NodeConfig:
