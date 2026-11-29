@@ -336,12 +336,13 @@
   <button id="g-go">View</button>
 </div></div>
 
+<script>/*__CONSOLE_KEY__*/</script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const store = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
                 set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
-let apiKey = store.get("vinita_key") || "";
+let apiKey = window.VINITA_KEY || store.get("vinita_key") || "";  // set by the server when opened on this machine
 const calls = new Map();   // id -> {info, events}
 let selected = null;
 

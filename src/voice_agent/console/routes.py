@@ -3,10 +3,11 @@
 import asyncio
 import contextlib
 import hmac
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from voice_agent.api.envelope import ApiError, ok
@@ -29,7 +30,23 @@ def _enabled(request_or_ws) -> bool:
 async def console_page(request: Request):
     if not _enabled(request):
         raise ApiError(404, "The console is disabled. Set CONSOLE_ENABLED=true to use it.")
-    return FileResponse(PAGE, headers={"Cache-Control": "no-store"})
+    html = PAGE.read_text(encoding="utf-8")
+    # Opened on this machine: sign the page in with AGENT_API_KEY from .env, so there's no key prompt.
+    # Opened from anywhere else, the page still asks for the key.
+    if _is_local(request):
+        key = request.app.state.settings.agent_api_key.get_secret_value()
+        html = html.replace("/*__CONSOLE_KEY__*/", f"window.VINITA_KEY = {json.dumps(key)};", 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def _is_local(request: Request) -> bool:
+    """A browser on this machine, not proxied (a forwarded request is treated as remote)."""
+    host = request.client.host if request.client else ""
+    forwarded = request.headers.get("x-forwarded-for") or request.headers.get("forwarded")
+    return host in LOOPBACK and not forwarded
 
 
 @router.websocket("/v1/console/stream")

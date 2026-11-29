@@ -25,7 +25,7 @@ from voice_agent.pipeline.processors import ConsoleTap
 from voice_agent.sessions.models import Outcome
 
 from conftest import AUTH, RecordingEvents, make_session
-from test_api import FakeUA
+from test_api import FakeUA, no_runner
 
 
 def test_bus_history_and_subscribers():
@@ -181,3 +181,14 @@ def test_survey_dropdown_lists_recent_completed_visits(settings, webhooks):
     assert first["reference"].startswith("APT-") and first["patient_name"] == "Amina Wanjiku"
     assert first["patient_phone"] == "+254712000003" and first["with"] == "Dr. Asha Kaur"
     assert visits == sorted(visits, key=lambda v: v["start_at"], reverse=True)
+
+
+def test_console_signs_itself_in_only_for_this_machine(settings):
+    settings.console_enabled = True
+    app = create_app(settings, call_runner=no_runner, webhook_retry_delays=(), sip_ua=FakeUA())
+    with TestClient(app, client=("127.0.0.1", 50000)) as c:
+        assert "window.VINITA_KEY = " in c.get("/console").text  # local browser: no key prompt
+        assert "window.VINITA_KEY = " not in c.get("/console", headers={"X-Forwarded-For": "41.90.1.2"}).text
+    with TestClient(app, client=("192.168.1.20", 50000)) as c:
+        page = c.get("/console").text
+        assert "window.VINITA_KEY = " not in page and "test-agent-key" not in page  # other machines still ask
