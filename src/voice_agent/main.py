@@ -106,6 +106,7 @@ def create_app(
             email_from_address=settings.pingram_email_from_address,
             email_reply_to=settings.pingram_email_reply_to,
             sms_from=settings.pingram_sms_from,
+            sms_enabled=settings.followup_sms_enabled,
         )
         app.state.calls = CallManager(
             settings=settings,

@@ -71,6 +71,7 @@ def test_request_validation():
 def app_client(settings):
     settings.pingram_api_key = SecretStr("pingram_sk_test")
     settings.hospital_phone = "0700 000 000"
+    settings.followup_sms_enabled = True
     with respx.mock(assert_all_called=False) as router:
         router.post("http://localhost:8000/api/v1/voice/webhooks").mock(return_value=httpx.Response(200))
         app = create_app(settings, call_runner=no_runner, webhook_retry_delays=(), sip_ua=FakeUA())
@@ -127,3 +128,17 @@ def test_followups_need_auth_and_config(settings):
         r = c.post("/v1/followups", headers=AUTH, json=body())
         assert r.status_code == 503 and "PINGRAM_API_KEY" in r.json()["message"]
         assert c.get("/v1/health").json()["data"]["followups"] is False
+
+
+def test_sms_off_by_default_is_skipped_and_email_still_sent(settings):
+    settings.pingram_api_key = SecretStr("pingram_sk_test")
+    with respx.mock(assert_all_called=False) as router:
+        router.post("http://localhost:8000/api/v1/voice/webhooks").mock(return_value=httpx.Response(200))
+        router.post(f"{PINGRAM}/email").mock(return_value=httpx.Response(200, json={"trackingId": "t-mail"}))
+        sms = router.post(f"{PINGRAM}/sms").mock(return_value=httpx.Response(200, json={"trackingId": "t-sms"}))
+        app = create_app(settings, call_runner=no_runner, webhook_retry_delays=(), sip_ua=FakeUA())
+        with TestClient(app) as c:
+            r = c.post("/v1/followups", headers=AUTH, json=body())
+    assert r.status_code == 201
+    assert r.json()["data"]["channels"]["sms"] == {"status": "skipped", "reason": "SMS follow-ups are turned off"}
+    assert r.json()["data"]["channels"]["email"]["status"] == "sent" and sms.call_count == 0

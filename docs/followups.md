@@ -83,7 +83,8 @@ Headers as in [agent-api.md](agent-api.md) (`Authorization: Bearer <AGENT_API_KE
 | `PINGRAM_API_KEY` | empty = follow-ups off | Pingram **secret** key `pingram_sk_…` |
 | `PINGRAM_BASE_URL` | `https://api.pingram.io` | EU `https://api.eu.pingram.io`, CA `https://api.ca.pingram.io` |
 | `PINGRAM_NOTIFICATION_TYPE` | `discharge_followup` | Pingram notification type (shows in its logs) |
-| `PINGRAM_EMAIL_FROM_NAME` | `HOSPITAL_NAME` | |
+| `PINGRAM_EMAIL_FROM_NAME` | `FOLLOWUP_SMS_ENABLED` | `false` | Pingram can't text Kenyan numbers, so SMS is off and returned as `skipped`. Turn it on once a working SMS route exists |
+| `HOSPITAL_NAME` | |
 | `PINGRAM_EMAIL_FROM_ADDRESS` | Pingram default | needs a verified sender domain in Pingram |
 | `PINGRAM_EMAIL_REPLY_TO` | — | e.g. the reception mailbox |
 | `PINGRAM_SMS_FROM` | Pingram default | must be a number on the Pingram account |
@@ -97,4 +98,4 @@ Headers as in [agent-api.md](agent-api.md) (`Authorization: Bearer <AGENT_API_KE
 
 ## Open question
 
-**A Kenyan SMS provider.** Options: Pingram adding Kenya, or a Kenyan gateway such as Africa's Talking for the SMS part. Until then, SMS follow-ups will fail for Kenyan numbers. Email is the working channel.
+**A Kenyan SMS provider.** Options: Pingram adding Kenya, or a Kenyan gateway such as Africa's Talking for the SMS part. Until then follow-ups are **email only**: `FOLLOWUP_SMS_ENABLED=false`, and `channels.sms` comes back as `skipped`. The backend can keep sending `["email","sms"]`, so nothing needs to change on its side when SMS is turned on.

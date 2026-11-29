@@ -40,5 +40,5 @@ The agent API deliberately mirrors `backend/docs/README.md`, so one client style
 | Webhooks | **Draft**: signer implemented, events defined |
 | Backend endpoints for the agent | **Partly built** in `backend@dd3c4fd` (patients, availability, appointments, fees). Agent client not yet aligned. Still missing: `voice_agent` role, feedback, voice webhooks |
 | Booking & survey conversation | Scaffolded on mock backend |
-| Discharge follow-ups (`POST /v1/followups`) | **Draft**: live test 2026-11-29: email delivered via Pingram. **SMS fails**: Pingram doesn't support Kenyan numbers (`21612`), so a Kenyan SMS provider is needed |
+| Discharge follow-ups (`POST /v1/followups`) | **Draft**: live test 2026-11-29: email delivered via Pingram. **Email only** for now: Pingram doesn't support Kenyan numbers (`21612`), so SMS is off (`FOLLOWUP_SMS_ENABLED=false`) |
 | Live console (`/console`) | **Working**, display only: Vinita's state, live soundwaves, caller transcription, Vinita's replies, and her thinking (goals, tools, emergency checks). Off by default (`CONSOLE_ENABLED`) |

@@ -29,12 +29,14 @@ class FollowUpService:
         email_from_address: str | None = None,
         email_reply_to: str | None = None,
         sms_from: str | None = None,
+        sms_enabled: bool = True,
     ):
         self._pingram = pingram
         self._type = notification_type
         self._hospital, self._phone = hospital, hospital_phone or None
         self._from_name, self._from_address = email_from_name or hospital, email_from_address or None
         self._reply_to, self._sms_from = email_reply_to or None, sms_from or None
+        self._sms_enabled = sms_enabled
         self._sent: dict[str, dict[str, Any]] = {}  # visit_id -> result (in memory: the backend keeps the record)
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -53,6 +55,9 @@ class FollowUpService:
             channels: dict[str, dict[str, Any]] = {}
             for channel in dict.fromkeys(req.channels):  # keep order, drop repeats
                 to = req.address(channel)
+                if channel is Channel.SMS and not self._sms_enabled:
+                    channels[channel.value] = {"status": "skipped", "reason": "SMS follow-ups are turned off"}
+                    continue
                 if not to:
                     channels[channel.value] = {"status": "skipped", "reason": f"no patient {_field(channel)}"}
                     continue
