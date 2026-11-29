@@ -144,7 +144,10 @@ async def test_survey_low_rating_saves_and_escalates():
 async def test_survey_declined_and_call_later():
     ctx = _ctx("survey")
     _, node = await survey._consent({"agree": False}, FakeFlowManager(ctx))
-    assert ctx.outcome is Outcome.DECLINED and node["post_actions"] == [{"type": "end_conversation"}]
+    assert ctx.outcome is Outcome.DECLINED
+    assert node["post_actions"] == [
+        {"type": "end_conversation", "text": "Thank you for your time. Goodbye from Guru Nanak Hospital."}
+    ]
 
     events = RecordingEvents()
     ctx = _ctx("survey", events=events)
@@ -170,7 +173,7 @@ async def test_emergency_requests_transfer_and_ends():
     ctx = _ctx(events=events, language="sw")
     _, node = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
     assert events.sent[0][1]["reason"] == "emergency" and "999 or 112" in node["task_messages"][0]["content"]
-    assert ctx.emergency and node["post_actions"] == [{"type": "end_conversation"}]
+    assert ctx.emergency and "999" in node["post_actions"][0]["text"]  # fixed reminder, even if the LLM is silent
     _, again = await report_emergency({"symptoms": "chest pain"}, FakeFlowManager(ctx))
     assert len(events.sent) == 1  # transfer requested only once
     assert ctx.pending_transfer is None  # no emergency extension configured: advice only
@@ -254,3 +257,21 @@ async def test_survey_completes_when_backend_has_no_feedback_endpoint():
     result, node = await survey._health({"feeling_better": True}, fm)
     assert result["saved"] and ctx.outcome is Outcome.COMPLETED and ctx.session.feedback_id is None
     assert ctx.session.survey["overall_rating"] == 5 and ctx.session.survey["comment"] == "Very kind nurses"
+
+
+async def test_goodbye_is_fixed_text_so_the_call_never_ends_in_silence():
+    """Live call 2026-11-29: the LLM called end_call instead of speaking, and the line closed silently."""
+    from voice_agent.flows.common import end_call
+
+    ctx = _ctx()
+    fm = FakeFlowManager(ctx)
+    _, node = await booking._anything_else({"yes": False}, fm)
+    assert node["respond_immediately"] is False and node["functions"] == []
+    assert node["pre_actions"] == [
+        {"type": "end_conversation", "text": "Thank you for calling Guru Nanak Hospital. Goodbye."}
+    ]
+    assert await end_call({}, fm) == ({"ending": True}, None)  # already ending: no second goodbye step
+
+    sw = _ctx(language="sw")
+    _, node = await end_call({}, FakeFlowManager(sw))
+    assert node["pre_actions"][0]["text"].startswith("Asante kwa kupiga simu")

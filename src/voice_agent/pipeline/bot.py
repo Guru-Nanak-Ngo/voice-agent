@@ -20,7 +20,7 @@ from pipecat.transports.base_transport import BaseTransport
 
 from voice_agent.config import Settings
 from voice_agent.flows.booking import create_booking_flow
-from voice_agent.flows.common import emergency_node, global_functions, start_emergency
+from voice_agent.flows.common import emergency_node, global_functions, goodbye, start_emergency
 from voice_agent.flows.context import CallContext
 from voice_agent.flows.survey import create_survey_flow
 from voice_agent.pipeline.processors import AudioLevelTap, ConsoleTap, EmergencyTriage
@@ -34,22 +34,6 @@ from voice_agent.pipeline.services import (
 )
 from voice_agent.safety.triage import TriageResult
 from voice_agent.sessions.models import Outcome, Purpose, TranscriptLine
-
-GOODBYE = {  # by direction: the caller rang us, or Vinita rang them (live test 2026-11-29)
-    "inbound": {
-        "en": "Thank you for calling Guru Nanak Hospital. Goodbye.",
-        "sw": "Asante kwa kupiga simu Hospitali ya Guru Nanak. Kwaheri.",
-    },
-    "outbound": {
-        "en": "Thank you for your time. Goodbye from Guru Nanak Hospital.",
-        "sw": "Asante kwa muda wako. Kwaheri kutoka Hospitali ya Guru Nanak.",
-    },
-}
-
-
-def goodbye(direction: str, lang: str | None) -> str:
-    texts = GOODBYE.get(direction, GOODBYE["inbound"])
-    return texts.get(lang or "en", texts["en"])
 
 
 async def run_call(transport: BaseTransport, ctx: CallContext, settings: Settings, *, sample_rate: int) -> None:
@@ -67,7 +51,7 @@ async def run_call(transport: BaseTransport, ctx: CallContext, settings: Setting
 
     async def _on_emergency(result: TriageResult) -> None:
         if await start_emergency(ctx, f"{result.category}: {result.reason}"):
-            await flow_manager.set_node_from_config(emergency_node(result.reason))
+            await flow_manager.set_node_from_config(emergency_node(result.reason, ctx.lang))
 
     triage = EmergencyTriage(
         ctx, build_triage(settings), context, _on_emergency, min_confidence=settings.triage_min_confidence

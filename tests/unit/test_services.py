@@ -104,7 +104,7 @@ def test_turn_taking_is_phone_tuned():
 
 
 def test_goodbye_matches_who_placed_the_call():
-    from voice_agent.pipeline.bot import goodbye
+    from voice_agent.flows.common import goodbye
 
     assert goodbye("inbound", "en").startswith("Thank you for calling")
     assert goodbye("outbound", "en").startswith("Thank you for your time")

@@ -118,7 +118,7 @@ async def _verify(args: FlowArgs, fm: FlowManager):
     if ctx.verify_attempts >= 2:
         await request_transfer(ctx, "agent_unable", "Identity could not be verified.")
         return {"verified": False}, end_node(
-            "Say you could not confirm the details and that a member of the reception team can help them."
+            ctx, "Say you could not confirm the details and that a member of the reception team can help them."
         )
     return {"verified": False, "message": "Details do not match. Ask once more politely."}, None
 
@@ -439,7 +439,8 @@ async def _choose_slot(args: FlowArgs, fm: FlowManager):
     return {"ok": True, "with": who, "start_at": start.isoformat(), "say": spoken(start)}, {
         "name": "confirm",
         "task_messages": task(
-            f"Read back: patient name, {who}, day, date and time, and that you will {action} it. Ask them to confirm."
+            f"Read back: patient name, {who}, day, date and time, and ask whether you should {action} it. It is "
+            "not done until they say yes: never say it is booked, confirmed or done before that."
         ),
         "functions": [
             fn(
@@ -519,4 +520,4 @@ async def _anything_else(args: FlowArgs, fm: FlowManager):
         return {"ok": True}, _intent_node()
     ctx = ctx_of(fm)
     ctx.outcome = ctx.outcome or Outcome.NO_ACTION
-    return {"ok": True}, end_node()
+    return {"ok": True}, end_node(ctx)

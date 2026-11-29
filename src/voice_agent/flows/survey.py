@@ -88,10 +88,11 @@ async def _identity(args: FlowArgs, fm: FlowManager):
                 "note": "The person who answered says the patient does not use this number.",
             },
         )
-        return {"ok": True}, end_node("Apologise for the wrong number, thank them, and say goodbye.")
+        return {"ok": True}, end_node(ctx, "Apologise for the wrong number, thank them.")
     return {"ok": True}, end_node(
+        ctx,
         "Thank them and say the hospital will try the patient another time. Do not say why you called or "
-        "share any details. Say goodbye."
+        "share any details.",
     )
 
 
@@ -136,9 +137,9 @@ async def _consent(args: FlowArgs, fm: FlowManager):
             },
         )
         ctx.outcome = Outcome.NO_ACTION
-        return {"ok": True}, end_node("Say you will call back then, thank them, and say goodbye.")
+        return {"ok": True}, end_node(ctx, "Say you will call back then, thank them.")
     ctx.outcome = Outcome.DECLINED
-    return {"ok": True}, end_node("Say no problem, thank them, wish them good health, and say goodbye.")
+    return {"ok": True}, end_node(ctx, "Say no problem, thank them, wish them good health.")
 
 
 def _overall_node() -> NodeConfig:
@@ -226,14 +227,15 @@ async def _health(args: FlowArgs, fm: FlowManager):
     saved = await save_survey(ctx)
     if not saved:
         ctx.outcome = Outcome.FAILED
-        return {"saved": False}, end_node("Apologise that you could not save their answers, thank them, say goodbye.")
+        return {"saved": False}, end_node(ctx, "Apologise that you could not save their answers, thank them.")
     ctx.outcome = Outcome.COMPLETED
     if ctx.survey.health_concern:
         return {"saved": True}, end_node(
+            ctx,
             "Say you are sorry they are not feeling better, that a member of the hospital team will call "
-            "them back, and that if it gets worse they should come to the hospital or call 999 or 112. Say goodbye."
+            "them back, and that if it gets worse they should come to the hospital or call 999 or 112.",
         )
-    return {"saved": True}, end_node("Thank them for the feedback, wish them good health, say goodbye.")
+    return {"saved": True}, end_node(ctx, "Thank them for the feedback, wish them good health.")
 
 
 async def save_survey(ctx: CallContext) -> bool:

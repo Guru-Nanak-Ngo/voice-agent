@@ -36,6 +36,8 @@ wrap_up ─► "anything else?" ─► end (session.ended outcome=completed|no_a
 
 After booking, Vinita says what is true for the booking's status: `pending` → *request received, the hospital will confirm*; `pending_payment` → *M-Pesa prompt to pay*; `approved` → *confirmed*. She reads the reference character by character ("A P T, 7 K 3 Q X 9"). Cancelling asks for a reason, which the backend requires.
 
+Every call ends with a **fixed goodbye** in the caller's language, spoken whatever the AI does: "Thank you for calling Guru Nanak Hospital. Goodbye." on calls to the hospital, or "Thank you for your time. Goodbye from Guru Nanak Hospital." on calls Vinita places. Emergency calls end with a fixed "call 999 or 112 now" line.
+
 Slots are offered **at most 3 at a time**, spoken naturally ("Tuesday at 10:30 or 11:15 in the morning").
 
 ## Survey flow (outbound)

@@ -83,12 +83,51 @@ def role_message(ctx: CallContext, purpose_prompt: str) -> str:
     )
 
 
-def end_node(message: str = "Thank the caller warmly and say goodbye in one sentence.") -> NodeConfig:
+GOODBYE = {  # by direction: the caller rang us, or Vinita rang them (live test 2026-11-29)
+    "inbound": {
+        "en": "Thank you for calling Guru Nanak Hospital. Goodbye.",
+        "sw": "Asante kwa kupiga simu Hospitali ya Guru Nanak. Kwaheri.",
+    },
+    "outbound": {
+        "en": "Thank you for your time. Goodbye from Guru Nanak Hospital.",
+        "sw": "Asante kwa muda wako. Kwaheri kutoka Hospitali ya Guru Nanak.",
+    },
+}
+EMERGENCY_REMINDER = {
+    "en": "If you need urgent help, call 999 or 112 now.",
+    "sw": "Ukihitaji msaada wa haraka, piga 999 au 112 sasa.",
+}
+
+
+def goodbye(direction: str, lang: str | None) -> str:
+    texts = GOODBYE.get(direction, GOODBYE["inbound"])
+    return texts.get(lang or "en", texts["en"])
+
+
+def end_node(ctx: CallContext, message: str | None = None) -> NodeConfig:
+    """Last step of a call. The goodbye is fixed text, spoken whatever the LLM does: on a live call
+    (2026-11-29) flash-lite called end_call instead of speaking in the end step, and the line closed in silence.
+
+    With a `message`, Vinita first says that (LLM-worded, e.g. "connecting you to staff"), then the fixed goodbye.
+    """
+    ctx.ending = True
+    text = goodbye(ctx.session.request.direction.value, ctx.lang)
+    if not message:
+        return {
+            "name": "end",
+            "task_messages": [],
+            "functions": [],
+            "respond_immediately": False,
+            "pre_actions": [{"type": "end_conversation", "text": text}],
+        }
     return {
         "name": "end",
-        "task_messages": task(message),
+        "task_messages": task(
+            message + " One or two short sentences. Do not say goodbye and do not call any function: the "
+            "goodbye is said for you right after."
+        ),
         "functions": [],
-        "post_actions": [{"type": "end_conversation"}],
+        "post_actions": [{"type": "end_conversation", "text": text}],
     }
 
 
@@ -111,11 +150,11 @@ async def request_transfer(ctx: CallContext, reason: str, note: str, target: str
 async def transfer_to_human(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     if await request_transfer(ctx, args.get("reason", "caller_request"), args.get("note", "")):
-        return {"transferred": True}, end_node("Tell the caller you are connecting them to a staff member now.")
+        return {"transferred": True}, end_node(ctx, "Tell the caller you are connecting them to a staff member now.")
     return {"transferred": False, "message": "No staff available right now."}, None
 
 
-def emergency_node(reason: str) -> NodeConfig:
+def emergency_node(reason: str, lang: str = "en") -> NodeConfig:
     """Vinita speaks the emergency guidance herself, in the caller's language. Facts are fixed; wording isn't."""
     return {
         "name": "emergency",
@@ -126,7 +165,8 @@ def emergency_node(reason: str) -> NodeConfig:
             "call 999 or 112 immediately. Two or three short sentences."
         ),
         "functions": [],
-        "post_actions": [{"type": "end_conversation"}],
+        # Fixed reminder after her words, so the caller hears 999/112 even if the LLM doesn't speak
+        "post_actions": [{"type": "end_conversation", "text": EMERGENCY_REMINDER.get(lang, EMERGENCY_REMINDER["en"])}],
     }
 
 
@@ -144,13 +184,15 @@ async def report_emergency(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
     reason = f"Caller reports: {args.get('symptoms', '')}"
     await start_emergency(ctx, reason)
-    return {"emergency_handled": True}, emergency_node(reason)
+    return {"emergency_handled": True}, emergency_node(reason, ctx.lang)
 
 
 async def end_call(args: FlowArgs, fm: FlowManager):
     ctx = ctx_of(fm)
+    if ctx.ending:  # already saying goodbye: don't start the ending again
+        return {"ending": True}, None
     ctx.outcome = ctx.outcome or Outcome.NO_ACTION
-    return {"ending": True}, end_node()
+    return {"ending": True}, end_node(ctx)
 
 
 def global_functions() -> list[FlowsFunctionSchema]:
