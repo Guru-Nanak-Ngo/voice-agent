@@ -52,7 +52,8 @@
   .app-header :focus-visible { outline-color: var(--color-accent); }
   .header-inner { padding: 8px clamp(16px, 3vw, 24px); }
   .header-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; }
-  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; min-width: 0; }
+  .header-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .emblem { width: 44px; height: 44px; flex: none; filter: drop-shadow(0 2px 6px rgba(4, 22, 131, .4)); }
   .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
   .brand-name { font-weight: 800; font-size: 17px; letter-spacing: .01em; }
@@ -73,7 +74,7 @@
   .tabs .badge { font-size: 12px; min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--color-brand-deep); color: #fff; }
   .tabs .badge:empty { display: none; }
 
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 20px clamp(16px, 3vw, 24px); }
+  main { flex: 1; min-height: 0; width: 100%; max-width: 1800px; margin: 0 auto; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 20px clamp(16px, 3vw, 24px); }
   @media (max-width: 1100px) { body { height: auto; min-height: 100%; } main { flex: none; grid-template-columns: 1fr 1fr; } .stage { grid-column: 1 / -1; } }
   @media (max-width: 700px) { main { grid-template-columns: 1fr; } .header-top .pill { font-size: 12px; } }
   .panel { background: var(--color-surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
@@ -85,6 +86,7 @@
 
   /* Vinita stage */
   .stage { padding: 22px 18px; align-items: center; text-align: center; gap: 10px; overflow: auto; }
+  .stage-id, .stage-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .avatar { position: relative; width: 150px; height: 150px; margin: 4px auto; }
   .avatar .ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--color-brand-light); opacity: 0; }
   .avatar .core { position: absolute; inset: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 800 44px var(--font);
@@ -184,6 +186,49 @@
   .mail.failed { border-left-color: var(--color-alert); background: var(--color-alert-surface); }
   .mail .k { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .mail .s { font-weight: 650; }
+  /* ---- responsive ---------------------------------------------------------------------- */
+  /* Tablet: the Vinita card spans the width, identity on the left, voices/calls/dial on the right */
+  @media (min-width: 701px) and (max-width: 1100px) {
+    .stage { flex-direction: row; align-items: flex-start; gap: 28px; }
+    .stage-id { flex: 0 0 210px; position: sticky; top: 0; }
+    .stage-body { flex: 1; min-width: 0; align-items: stretch; }
+    .stage-body .waves { margin-top: 0; }
+    .panel .scroll { max-height: 70vh; }
+  }
+  /* Phone */
+  @media (max-width: 700px) {
+    body { font-size: 15px; }
+    .app-header { position: static; }
+    .header-inner { padding: 8px 12px; }
+    .header-top { gap: 8px; }
+    .brand { width: 100%; }
+    .emblem { width: 38px; height: 38px; }
+    .brand-name { font-size: 16px; }
+    .brand-sub { font-size: 13px; }
+    .header-end { width: 100%; }
+    .pill { font-size: 12px; padding: 3px 10px; }
+    .head-btn { margin-left: auto; min-height: 32px; }
+    .tabs { flex-wrap: nowrap; }
+    .tabs button { flex: 1; justify-content: center; min-height: 44px; padding: 6px 8px; }
+    main { gap: 12px; padding: 12px; }
+    .stage { padding: 16px 14px; }
+    .avatar { width: 104px; height: 104px; }
+    .avatar .core { inset: 12px; font-size: 32px; border-width: 3px; }
+    .name { font-size: 19px; }
+    .wave canvas { height: 48px; }
+    .panel > h2 { padding: 12px 14px 10px; }
+    .scroll { padding: 4px 14px 14px; min-height: 180px; max-height: 65vh; }
+    .msg { max-width: 92%; }
+    .end-call { width: 100%; }
+    .email-view .dial { padding: 14px; }
+  }
+  @media (max-width: 400px) {
+    .dial-row { flex-direction: column; gap: 0; }
+    .brand-sub { display: none; }
+  }
+  @media (max-width: 900px) {
+    .email-view .dial { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
   code { font-family: var(--mono); font-size: .9em; background: var(--chip); padding: 1px 5px; border-radius: var(--radius-sm); }
 </style>
 </head>
@@ -195,9 +240,11 @@
         <svg class="emblem" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><style>.cls-1{fill:#facf07;}.cls-2{fill:#0528e3;}.cls-3{fill:#1f66fb;}</style></defs><path class="cls-1" d="M97.19,50c0,26.51-21.13,48-47.19,48S2.81,76.51,2.81,50,23.94,2,50,2,97.19,23.49,97.19,50"/><polygon class="cls-2" points="83.2 39.05 83.2 48.45 51.31 48.45 51.31 15.89 61.1 15.89 61.1 39.05 83.2 39.05"/><polygon class="cls-3" points="83.2 60.95 83.2 51.55 51.31 51.55 51.31 84.11 61.1 84.11 61.1 60.95 83.2 60.95"/><polygon class="cls-2" points="16.8 60.95 16.8 51.55 48.69 51.55 48.69 84.11 38.9 84.11 38.9 60.95 16.8 60.95"/><path class="cls-2" d="M35.26,37.81c.07-.83.23-1.59-.65-2s-1.38-1-.85-2A6.68,6.68,0,0,1,33,21.73c.42-.23.79-.39.58-1a.59.59,0,0,1,.15-.46c.77-.79,1.55-1.55,2.38-2.37.75.78,1.53,1.53,2.23,2.35.21.25.17.71.26,1.18a6.41,6.41,0,0,1,4,5.9c.09,3.1-1.44,5.21-4.23,6.52.6,1-.08,1.54-.83,1.94s-.78,1.15-.68,2a24.19,24.19,0,0,0,4.71-3.91A10.06,10.06,0,0,0,44,29.63,6.46,6.46,0,0,0,42,22.93c-.15-.14-.31-.26-.46-.39s0-.05,0-.17a6.23,6.23,0,0,1,3.11,1.7A8.88,8.88,0,0,1,44.13,36c-.92,1-1.9,1.93-2.83,2.92a13.91,13.91,0,0,0-1,1.31,14.9,14.9,0,0,1-1.42-1.06c-.58-.54-1.09-.65-1.66.11.87.63,1.76,1.26,2.62,1.92.28.23.64.52.7.83a1.39,1.39,0,0,1-.25,1.14,1.47,1.47,0,0,1-1.2.3c-.28-.08-.71-.61-.66-.86.26-1.32-.87-1.4-1.61-2.13,0,1.07,0,1.91,0,2.76,0,.14.16.29.27.42A1.63,1.63,0,0,1,37.19,46,1.6,1.6,0,1,1,35,43.67a.92.92,0,0,0,.27-.49c0-.82,0-1.65,0-2.62L33.66,41.7a1.3,1.3,0,0,1-.32,1.65,1.19,1.19,0,0,1-1.61-.22A1.28,1.28,0,0,1,32,41.39c.72-.55,1.46-1.06,2.19-1.59.23-.17.46-.36.75-.57l-.88-.66L32,40.11c-1.31-1.38-2.58-2.74-3.87-4.07a8.9,8.9,0,0,1-.57-11.86,5.65,5.65,0,0,1,3.15-1.73A7.15,7.15,0,0,0,28.3,25.7c-.93,2.94-.05,5.45,1.84,7.71a22.21,22.21,0,0,0,5.12,4.4m3-15.17a32.29,32.29,0,0,0,0,9.91,5.43,5.43,0,0,0,0-9.91M34,32.62a31.74,31.74,0,0,0,0-10,5.29,5.29,0,0,0-3.14,4.93,5.48,5.48,0,0,0,3.17,5"/></svg>
         <span class="brand-text"><span class="brand-name">Guru Nanak Hospital</span><span class="brand-sub">Vinita · AI phone assistant</span></span>
       </div>
-      <span id="conn" class="pill">connecting…</span>
-      <span id="sip" class="pill">phone line: unknown</span>
-      <button type="button" class="head-btn" id="refresh" title="Reload calls, visits and emails">⟳ Refresh</button>
+      <div class="header-end">
+        <span id="conn" class="pill">connecting…</span>
+        <span id="sip" class="pill">phone line: unknown</span>
+        <button type="button" class="head-btn" id="refresh" title="Reload calls, visits and emails">⟳ Refresh</button>
+      </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Call direction">
       <button role="tab" id="tab-inbound" data-tab="inbound" aria-selected="true">Inbound <span class="badge" id="badge-inbound"></span></button>
@@ -210,11 +257,14 @@
 
 <main>
   <section class="panel stage state-idle" id="stage">
+    <div class="stage-id">
     <div class="avatar" aria-hidden="true"><span class="ring"></span><span class="ring r2"></span><span class="core">V</span></div>
     <div class="name">Vinita</div>
     <div class="state" id="state">Waiting for a call</div>
     <div class="callinfo" id="callinfo"></div>
     <button type="button" class="end-call" id="end-call" hidden>End call</button>
+    </div>
+    <div class="stage-body">
     <div class="waves">
       <div class="wave"><label><span>Vinita's voice</span><span id="lvl-agent"></span></label><canvas id="wave-agent"></canvas></div>
       <div class="wave"><label><span>Caller's voice</span><span id="lvl-caller"></span></label><canvas id="wave-caller"></canvas></div>
@@ -239,6 +289,7 @@
       <button type="submit" id="d-go">Call</button>
       <div class="dial-msg" id="d-msg" role="status"></div>
     </form>
+    </div>
   </section>
 
   <section class="panel">
