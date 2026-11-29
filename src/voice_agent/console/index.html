@@ -5,113 +5,177 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vinita Live</title>
 <style>
+  /* Matches the HMS frontend (Guru-Nanak-Ngo/frontend, src/styles/tokens.css + base.css): brand blue and logo
+     yellow, white cards on a light page, blue gradient header with the hospital emblem. Light only, like the
+     frontend. System fonts, nothing loaded from outside (closed network). */
   :root {
-    --bg: #f4f6f8; --panel: #ffffff; --ink: #14171c; --muted: #657080; --line: #e2e6eb;
-    --vinita: #0d9488; --vinita-soft: #ccfbf1; --caller: #4f46e5; --caller-soft: #e0e7ff;
-    --think: #7c3aed; --think-soft: #ede9fe; --danger: #dc2626; --danger-soft: #fee2e2;
-    --ok: #16a34a; --ok-soft: #dcfce7; --chip: #eef1f4; --radius: 14px;
-    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --color-brand: #0528e3; --color-brand-dark: #0621b4; --color-brand-light: #1f66fb; --color-brand-deep: #041683;
+    --color-brand-tint: #eef2ff; --color-accent: #facf07; --color-accent-contrast: #0621b4;
+    --color-page: #f2f3f5; --color-surface: #ffffff; --color-surface-muted: #f6f7f9;
+    --color-text: #19232b; --color-text-muted: #4a5560; --color-border: #d5dae1; --color-border-strong: #bcc5d0;
+    --color-alert: #a4161a; --color-alert-surface: #fdecec; --color-success: #1d6b35; --color-success-surface: #e7f4ea;
+    --color-warning: #8a5a00; --color-warning-surface: #fff4dc;
+    --shadow-1: 0 1px 2px rgba(25, 35, 43, .08), 0 1px 3px rgba(25, 35, 43, .06);
+    --shadow-2: 0 4px 14px rgba(6, 33, 180, .12);
+    --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --radius-xl: 22px;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0d1014; --panel: #161a20; --ink: #e8ebf0; --muted: #98a2b1; --line: #262c35;
-      --vinita: #2dd4bf; --vinita-soft: #0f3532; --caller: #818cf8; --caller-soft: #1e1f4a;
-      --think: #a78bfa; --think-soft: #2a1f4a; --danger: #f87171; --danger-soft: #3a1414;
-      --ok: #4ade80; --ok-soft: #10301b; --chip: #1f242c;
-    }
+
+    /* Console roles, mapped onto the brand palette */
+    --vinita: var(--color-brand); --vinita-soft: var(--color-brand-tint);
+    --caller: var(--color-warning); --caller-soft: var(--color-warning-surface); --caller-wave: #d9a900;
+    --think: var(--color-brand-dark); --think-soft: #f3f5ff;
+    --danger: var(--color-alert); --danger-soft: var(--color-alert-surface);
+    --ok: var(--color-success); --ok-soft: var(--color-success-surface);
+    --muted: var(--color-text-muted); --line: var(--color-border); --chip: var(--color-surface-muted);
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font); }
-  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0 auto 0 0; }
-  header h1 small { color: var(--muted); font-weight: 500; }
-  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
-  .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.bad { background: var(--danger-soft); color: var(--danger); }
-  main { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 16px; height: calc(100% - 101px); }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr 1fr; height: auto; } .stage { grid-column: 1 / -1; } }
-  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
-  .panel > h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 14px 16px 10px; }
-  .scroll { overflow: auto; padding: 0 16px 16px; flex: 1; min-height: 240px; }
+  html { height: 100%; background: var(--color-page); }
+  body { height: 100%; }
+  body {
+    margin: 0; color: var(--color-text); font: 15px/1.5 var(--font); display: flex; flex-direction: column;
+    background:
+      radial-gradient(70rem 28rem at 88% -12rem, rgba(31, 102, 251, .14), transparent 70%),
+      linear-gradient(180deg, #f8faff 0, var(--color-page) 26rem);
+    background-color: var(--color-page);
+  }
+  :focus-visible { outline: 3px solid var(--color-brand-dark); outline-offset: 2px; }
+
+  /* Header: same as the HMS app header */
+  .app-header {
+    color: #fff; position: sticky; top: 0; z-index: 4; box-shadow: 0 10px 30px rgba(4, 22, 131, .22);
+    background:
+      radial-gradient(30rem 12rem at 12% -4rem, rgba(31, 102, 251, .75), transparent 70%),
+      linear-gradient(120deg, var(--color-brand) 0%, var(--color-brand-dark) 58%, var(--color-brand-deep) 100%);
+  }
+  .app-header :focus-visible { outline-color: var(--color-accent); }
+  .header-inner { padding: 8px clamp(16px, 3vw, 24px); }
+  .header-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 56px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .emblem { width: 44px; height: 44px; flex: none; filter: drop-shadow(0 2px 6px rgba(4, 22, 131, .4)); }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+  .brand-name { font-weight: 800; font-size: 17px; letter-spacing: .01em; }
+  .brand-sub { font-size: 14px; opacity: .82; }
+  .accent-bar { height: 4px; background: linear-gradient(90deg, var(--color-accent) 0 33%, var(--color-brand-light) 33% 66%, var(--color-brand) 66%); }
+  .pill { font-size: 13px; font-weight: 650; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+          background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .24); color: #fff; }
+  .pill::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: rgba(255, 255, 255, .6); vertical-align: 1px; }
+  .pill.ok::before { background: #5ee08a; } .pill.bad { background: rgba(164, 22, 26, .35); } .pill.bad::before { background: #ff8a8a; }
+
+  /* Tabs: the HMS menu pills (active = logo yellow) */
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .18); }
+  .tabs button { appearance: none; display: inline-flex; gap: 8px; align-items: center; padding: 7px 20px; border: 1px solid transparent;
+                 border-radius: 999px; background: none; color: #fff; font: 600 14px var(--font); cursor: pointer;
+                 transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+  .tabs button:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .24); }
+  .tabs button[aria-selected="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); font-weight: 750; }
+  .tabs .badge { font-size: 12px; min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--color-brand-deep); color: #fff; }
+  .tabs .badge:empty { display: none; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(280px, 360px); gap: 16px; padding: 20px clamp(16px, 3vw, 24px); }
+  @media (max-width: 1100px) { body { height: auto; min-height: 100%; } main { flex: none; grid-template-columns: 1fr 1fr; } .stage { grid-column: 1 / -1; } }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } .header-top .pill { font-size: 12px; } }
+  .panel { background: var(--color-surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
+           display: flex; flex-direction: column; min-height: 0; animation: rise-in .22s var(--ease) both; }
+  @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .panel > h2 { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0;
+                padding: 14px 18px 12px; background: var(--color-surface-muted); border-bottom: 1px solid var(--line); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .scroll { overflow: auto; padding: 4px 18px 18px; flex: 1; min-height: 240px; }
 
   /* Vinita stage */
-  .stage { padding: 20px 16px; align-items: center; text-align: center; gap: 10px; }
-  .avatar { position: relative; width: 150px; height: 150px; margin: 6px auto 4px; }
-  .avatar .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--vinita); opacity: 0; }
-  .avatar .core { position: absolute; inset: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--vinita-soft), var(--vinita)); display: grid; place-items: center; color: #fff; font: 700 44px var(--font); box-shadow: 0 0 0 0 var(--vinita); transition: transform .12s, box-shadow .2s; }
+  .stage { padding: 22px 18px; align-items: center; text-align: center; gap: 10px; overflow: auto; }
+  .avatar { position: relative; width: 150px; height: 150px; margin: 4px auto; }
+  .avatar .ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--color-brand-light); opacity: 0; }
+  .avatar .core { position: absolute; inset: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 800 44px var(--font);
+                  background: radial-gradient(circle at 35% 30%, var(--color-brand-light), var(--color-brand) 60%, var(--color-brand-deep));
+                  border: 4px solid var(--color-accent); box-shadow: 0 8px 24px rgba(4, 22, 131, .28); transition: transform .12s, box-shadow .2s; }
   .state-speaking .avatar .ring { animation: ripple 1.6s infinite; } .state-speaking .avatar .ring.r2 { animation-delay: .8s; }
-  .state-thinking .avatar .core { background: radial-gradient(circle at 35% 30%, var(--think-soft), var(--think)); animation: pulse 1.1s ease-in-out infinite; }
-  .state-listening .avatar .core { box-shadow: 0 0 0 6px var(--caller-soft); }
-  .state-idle .avatar .core { filter: grayscale(.7); opacity: .75; }
+  .state-thinking .avatar .core { background: radial-gradient(circle at 35% 30%, #fff3b0, var(--color-accent)); color: var(--color-accent-contrast);
+                                  border-color: var(--color-brand); animation: pulse 1.1s ease-in-out infinite; }
+  .state-listening .avatar .core { box-shadow: 0 0 0 8px var(--caller-soft), 0 8px 24px rgba(4, 22, 131, .28); }
+  .state-idle .avatar .core { filter: grayscale(.6); opacity: .7; }
   @keyframes ripple { from { transform: scale(.85); opacity: .7; } to { transform: scale(1.35); opacity: 0; } }
   @keyframes pulse { 50% { transform: scale(.93); } }
-  @media (prefers-reduced-motion: reduce) { .avatar .ring, .avatar .core { animation: none !important; } }
-  .name { font-size: 20px; font-weight: 700; }
-  .state { font-size: 15px; font-weight: 600; min-height: 22px; }
-  .state-speaking .state { color: var(--vinita); } .state-thinking .state { color: var(--think); } .state-listening .state { color: var(--caller); } .state-idle .state { color: var(--muted); }
-  .callinfo { font-size: 13px; color: var(--muted); min-height: 20px; }
+  @media (prefers-reduced-motion: reduce) { .avatar .ring, .avatar .core, .panel { animation: none !important; } }
+  .name { font-size: 22px; font-weight: 750; color: var(--color-brand-dark); letter-spacing: -.015em; }
+  .state { font-size: 15px; font-weight: 650; min-height: 22px; }
+  .state-speaking .state { color: var(--vinita); } .state-thinking .state { color: var(--color-warning); } .state-listening .state { color: var(--caller); } .state-idle .state { color: var(--muted); }
+  .callinfo { font-size: 14px; color: var(--muted); min-height: 20px; }
   .waves { width: 100%; display: grid; gap: 10px; margin-top: 8px; text-align: left; }
-  .wave label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; }
-  .wave canvas { width: 100%; height: 64px; display: block; background: var(--bg); border-radius: 10px; }
+  .wave label { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; justify-content: space-between; }
+  .wave canvas { width: 100%; height: 64px; display: block; background: var(--color-surface-muted); border: 1px solid var(--line); border-radius: var(--radius); }
   .calls { width: 100%; text-align: left; margin-top: 10px; }
-  .calls h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 0; }
-  .calls ul { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
-  .calls li { padding: 6px 8px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-  .calls li:hover { background: var(--bg); } .calls li.sel { background: var(--vinita-soft); }
-  .calls .follow { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  .calls h3, .dial h3 { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 0; }
+  .calls ul { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+  .calls li { padding: 8px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; font-size: 14px; border-bottom: 1px solid var(--line); transition: background-color .15s var(--ease); }
+  .calls li:last-child { border-bottom: 0; }
+  .calls li:hover { background: var(--color-brand-tint); } .calls li.sel { background: var(--color-brand-tint); box-shadow: inset 4px 0 0 var(--color-brand); }
+  .calls .follow { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--color-brand); }
 
   /* conversation */
-  .msg { max-width: 85%; padding: 10px 13px; border-radius: 14px; margin: 8px 0; white-space: pre-wrap; word-wrap: break-word; }
-  .msg .who { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
-  .msg.vinita { background: var(--vinita-soft); border-bottom-left-radius: 4px; } .msg.vinita .who { color: var(--vinita); }
-  .msg.caller { background: var(--caller-soft); margin-left: auto; border-bottom-right-radius: 4px; } .msg.caller .who { color: var(--caller); }
-  .msg.live { opacity: .65; font-style: italic; }
-  .msg .t { font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .note { text-align: center; color: var(--muted); font-size: 12px; margin: 10px 0; }
-  .empty { color: var(--muted); text-align: center; padding: 50px 10px; }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; margin: 10px 0; white-space: pre-wrap; word-wrap: break-word; border: 1px solid transparent; }
+  .msg .who { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+  .msg.vinita { background: var(--vinita-soft); border-color: #d9e1ff; border-bottom-left-radius: 4px; } .msg.vinita .who { color: var(--vinita); }
+  .msg.caller { background: var(--caller-soft); border-color: #f5e2b0; margin-left: auto; border-bottom-right-radius: 4px; } .msg.caller .who { color: var(--caller); }
+  .msg.live { opacity: .7; font-style: italic; }
+  .msg .t { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .note { text-align: center; color: var(--muted); font-size: 13px; margin: 12px 0; }
+  .empty { margin: 16px 0; padding: 40px 16px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface-muted); color: var(--muted); text-align: center; }
 
-  /* thinking */
-  .thought { border-left: 3px solid var(--think); background: var(--think-soft); border-radius: 0 10px 10px 0; padding: 8px 11px; margin: 8px 0; font-size: 13px; }
-  .thought .k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--think); }
-  .thought.goal { border-left-color: var(--vinita); background: var(--vinita-soft); } .thought.goal .k { color: var(--vinita); }
-  .thought.emergency { border-left-color: var(--danger); background: var(--danger-soft); } .thought.emergency .k { color: var(--danger); }
-  .thought.calm { border-left-color: var(--ok); background: var(--ok-soft); padding: 4px 10px; font-size: 12px; } .thought.calm .k { color: var(--ok); }
-  .thought.end { border-left-color: var(--muted); background: var(--chip); }
+  /* thinking: the HMS notice style (coloured left edge) */
+  .thought { border: 1px solid var(--line); border-left: 4px solid var(--think); background: var(--think-soft); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; font-size: 14px; }
+  .thought .k { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--think); }
+  .thought.goal { border-left-color: var(--color-accent); background: #fffbea; } .thought.goal .k { color: var(--color-warning); }
+  .thought.emergency { border-color: var(--danger); border-left-color: var(--danger); background: var(--danger-soft); } .thought.emergency .k { color: var(--danger); }
+  .thought.calm { border-left-color: var(--ok); background: var(--ok-soft); padding: 4px 12px; font-size: 13px; } .thought.calm .k { color: var(--ok); }
+  .thought.end { border-left-color: var(--color-border-strong); background: var(--chip); }
   .thought .d { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
 
-  .tabs { display: flex; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .tabs button { appearance: none; border: 0; background: none; color: var(--muted); font: 600 14px var(--font); padding: 11px 14px 10px; border-bottom: 3px solid transparent; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--vinita); }
-  .tabs .badge { font-size: 11px; min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
-  .tabs .badge:empty { display: none; }
-  .dial { width: 100%; text-align: left; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .dial h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
-  .dial label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
-  .dial input, .dial select { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
-  .dial-row { display: flex; gap: 8px; } .dial-row > div { flex: 1; min-width: 0; }
-  .dial button { margin-top: 12px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--vinita); color: #fff; font: 600 14px var(--font); cursor: pointer; }
-  .dial button:disabled { opacity: .55; cursor: wait; }
-  .dial-msg { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 16px; }
-  .dial-msg.err { color: var(--danger); }
-  #gate { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
-  #gate .panel { max-width: 400px; width: 100%; padding: 18px; }
-  #gate input { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; margin: 8px 0; }
-  #gate button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--vinita); color: #fff; font: 600 14px var(--font); cursor: pointer; }
+  /* Call a patient: HMS form fields and buttons */
+  .dial { width: 100%; text-align: left; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .dial label { display: block; font-size: 14px; font-weight: 650; color: var(--color-text); margin: 10px 0 4px; }
+  .dial input, .dial select, #gate input {
+    width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius);
+    background: var(--color-surface); color: var(--color-text); font: inherit; transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+  .dial input:hover, .dial select:hover, #gate input:hover { border-color: var(--color-brand-light); }
+  .dial input:focus, .dial select:focus, #gate input:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px rgba(5, 40, 227, .12); outline: none; }
+  .dial input::placeholder { color: var(--muted); }
+  .dial-row { display: flex; gap: 10px; } .dial-row > div { flex: 1; min-width: 0; }
+  .dial button, #gate button {
+    margin-top: 14px; width: 100%; min-height: 44px; padding: 8px 24px; border: 1px solid var(--color-brand); border-radius: var(--radius);
+    background: var(--color-brand); color: #fff; font: 650 15px var(--font); cursor: pointer; box-shadow: var(--shadow-1);
+    transition: background-color .22s var(--ease), border-color .22s var(--ease), box-shadow .22s var(--ease), transform .22s var(--ease); }
+  .dial button:hover:not(:disabled), #gate button:hover { background: var(--color-brand-dark); border-color: var(--color-brand-dark); box-shadow: var(--shadow-2); }
+  .dial button:active:not(:disabled), #gate button:active { transform: translateY(1px); }
+  .dial button:disabled { opacity: .55; cursor: wait; box-shadow: none; }
+  .dial-msg { font-size: 14px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .dial-msg.err { color: var(--danger); font-weight: 650; }
+  #gate { position: fixed; inset: 0; background: rgba(4, 22, 131, .45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+  #gate .panel { max-width: 420px; width: 100%; padding: 22px; gap: 4px; }
+  #gate strong { font-size: 18px; color: var(--color-brand-dark); }
+  code { font-family: var(--mono); font-size: .9em; background: var(--chip); padding: 1px 5px; border-radius: var(--radius-sm); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Vinita <small>· Guru Nanak Hospital AI assistant</small></h1>
-  <span id="conn" class="pill">connecting…</span>
-  <span id="sip" class="pill">phone line: unknown</span>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="header-top">
+      <div class="brand">
+        <svg class="emblem" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><style>.cls-1{fill:#facf07;}.cls-2{fill:#0528e3;}.cls-3{fill:#1f66fb;}</style></defs><path class="cls-1" d="M97.19,50c0,26.51-21.13,48-47.19,48S2.81,76.51,2.81,50,23.94,2,50,2,97.19,23.49,97.19,50"/><polygon class="cls-2" points="83.2 39.05 83.2 48.45 51.31 48.45 51.31 15.89 61.1 15.89 61.1 39.05 83.2 39.05"/><polygon class="cls-3" points="83.2 60.95 83.2 51.55 51.31 51.55 51.31 84.11 61.1 84.11 61.1 60.95 83.2 60.95"/><polygon class="cls-2" points="16.8 60.95 16.8 51.55 48.69 51.55 48.69 84.11 38.9 84.11 38.9 60.95 16.8 60.95"/><path class="cls-2" d="M35.26,37.81c.07-.83.23-1.59-.65-2s-1.38-1-.85-2A6.68,6.68,0,0,1,33,21.73c.42-.23.79-.39.58-1a.59.59,0,0,1,.15-.46c.77-.79,1.55-1.55,2.38-2.37.75.78,1.53,1.53,2.23,2.35.21.25.17.71.26,1.18a6.41,6.41,0,0,1,4,5.9c.09,3.1-1.44,5.21-4.23,6.52.6,1-.08,1.54-.83,1.94s-.78,1.15-.68,2a24.19,24.19,0,0,0,4.71-3.91A10.06,10.06,0,0,0,44,29.63,6.46,6.46,0,0,0,42,22.93c-.15-.14-.31-.26-.46-.39s0-.05,0-.17a6.23,6.23,0,0,1,3.11,1.7A8.88,8.88,0,0,1,44.13,36c-.92,1-1.9,1.93-2.83,2.92a13.91,13.91,0,0,0-1,1.31,14.9,14.9,0,0,1-1.42-1.06c-.58-.54-1.09-.65-1.66.11.87.63,1.76,1.26,2.62,1.92.28.23.64.52.7.83a1.39,1.39,0,0,1-.25,1.14,1.47,1.47,0,0,1-1.2.3c-.28-.08-.71-.61-.66-.86.26-1.32-.87-1.4-1.61-2.13,0,1.07,0,1.91,0,2.76,0,.14.16.29.27.42A1.63,1.63,0,0,1,37.19,46,1.6,1.6,0,1,1,35,43.67a.92.92,0,0,0,.27-.49c0-.82,0-1.65,0-2.62L33.66,41.7a1.3,1.3,0,0,1-.32,1.65,1.19,1.19,0,0,1-1.61-.22A1.28,1.28,0,0,1,32,41.39c.72-.55,1.46-1.06,2.19-1.59.23-.17.46-.36.75-.57l-.88-.66L32,40.11c-1.31-1.38-2.58-2.74-3.87-4.07a8.9,8.9,0,0,1-.57-11.86,5.65,5.65,0,0,1,3.15-1.73A7.15,7.15,0,0,0,28.3,25.7c-.93,2.94-.05,5.45,1.84,7.71a22.21,22.21,0,0,0,5.12,4.4m3-15.17a32.29,32.29,0,0,0,0,9.91,5.43,5.43,0,0,0,0-9.91M34,32.62a31.74,31.74,0,0,0,0-10,5.29,5.29,0,0,0-3.14,4.93,5.48,5.48,0,0,0,3.17,5"/></svg>
+        <span class="brand-text"><span class="brand-name">Guru Nanak Hospital</span><span class="brand-sub">Vinita · AI phone assistant</span></span>
+      </div>
+      <span id="conn" class="pill">connecting…</span>
+      <span id="sip" class="pill">phone line: unknown</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Call direction">
+      <button role="tab" id="tab-inbound" data-tab="inbound" aria-selected="true">Inbound <span class="badge" id="badge-inbound"></span></button>
+      <button role="tab" id="tab-outbound" data-tab="outbound" aria-selected="false">Outbound <span class="badge" id="badge-outbound"></span></button>
+    </nav>
+  </div>
+  <div class="accent-bar"></div>
 </header>
-<nav class="tabs" role="tablist" aria-label="Call direction">
-  <button role="tab" id="tab-inbound" data-tab="inbound" aria-selected="true">Inbound <span class="badge" id="badge-inbound"></span></button>
-  <button role="tab" id="tab-outbound" data-tab="outbound" aria-selected="false">Outbound <span class="badge" id="badge-outbound"></span></button>
-</nav>
 
 <main>
   <section class="panel stage state-idle" id="stage">
@@ -402,7 +466,7 @@ function makeWave(canvasId, labelId, colorVar) {
     bars.forEach((v, i) => { const bh = Math.max(2, Math.min(1, v) * (h - 8)); g.globalAlpha = 0.35 + 0.65 * (i / bars.length); g.fillRect(i * bw + 1, (h - bh) / 2, Math.max(1, bw - 2), bh); });
   }
 }
-const waves = { agent: makeWave("wave-agent", "lvl-agent", "--vinita"), caller: makeWave("wave-caller", "lvl-caller", "--caller") };
+const waves = { agent: makeWave("wave-agent", "lvl-agent", "--vinita"), caller: makeWave("wave-caller", "lvl-caller", "--caller-wave") };
 let last = performance.now();
 (function frame(now) { const dt = Math.min(0.25, (now - last) / 1000); last = now; waves.agent.tick(dt); waves.caller.tick(dt); requestAnimationFrame(frame); })(last);
 
