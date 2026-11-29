@@ -1,6 +1,6 @@
 # What the voice agent uses from the backend, and what is still missing
 
-Status: **Agreed endpoints in use**, plus a **short list of asks** for the backend team · Checked against `backend@6f6e0e1`
+Status: **Agreed endpoints in use**, plus a **short list of asks** for the backend team · Checked against `backend@79390ae`
 
 Vinita now calls the backend's **real** patient, scheduling and appointment endpoints (`src/voice_agent/backend/client.py`). They follow `backend/docs/README.md`: `/api/v1`, the envelope, ULIDs, and `X-Request-Id` = the agent's call session id, so one call's actions appear together in `GET /api/v1/audit-logs?request_id=<session_id>`. The in-memory stand-in (`backend/mock.py`, `BACKEND_MODE=mock`) behaves the same way, for tests and local work.
 
@@ -55,7 +55,7 @@ Vinita detects automatically when the endpoint exists. Until then she uses the w
 
 ### d. Discharge follow-ups
 
-On `POST /visits/{id}/checkout`, call the agent's `POST /v1/followups`. Send the patient's name, phone and email, the visit, and `follow_up` / `patient_advice` / `medications` from the signed consultation notes, plus the next appointment if one exists. See [followups.md](followups.md). Send only for patients who agreed to be contacted. Store the returned `id` and tracking ids on the visit.
+When a visit is checked out (by `POST /visits/{id}/checkout` or the reception card scan `POST /visits/checkout/scan`, both in `CheckOutVisit`), call the agent's `POST /v1/followups`. Send the patient's name, phone and email, the visit, and `follow_up` / `patient_advice` / `medications` from the signed consultation notes, plus the next appointment if one exists. See [followups.md](followups.md). Send only for patients who agreed to be contacted. Store the returned `id` and tracking ids on the visit.
 
 ### e. Receiving call events and scheduling surveys
 

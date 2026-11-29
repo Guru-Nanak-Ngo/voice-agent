@@ -24,7 +24,7 @@ These go through the same Pingram account, as email only:
 
 ## When the backend should call it
 
-On **`POST /visits/{id}/checkout`**, once the visit is closed. Check the patient has agreed to be contacted (Kenya Data Protection Act 2019), and that they have an email and/or phone.
+Once the visit is closed by **either** checkout: `POST /visits/{id}/checkout`, or reception's card scan `POST /visits/checkout/scan` with `confirm: true` (`backend/docs/reception-checkout.md`, added in `backend@79390ae`). Hook it where both meet (`App\Actions\Visits\CheckOutVisit`), so the follow-up goes out exactly once. Check the patient has agreed to be contacted (Kenya Data Protection Act 2019), and that they have an email and/or phone.
 
 To deliver later, pass `send_at`, for example `09:00` the next morning (EAT). Pingram holds the scheduled message, so it isn't lost if the agent restarts. Store the response's `id` and `channels[*].tracking_id` on the visit.
 
