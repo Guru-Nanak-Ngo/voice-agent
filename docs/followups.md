@@ -90,7 +90,11 @@ Headers as in [agent-api.md](agent-api.md) (`Authorization: Bearer <AGENT_API_KE
 | `HOSPITAL_NAME` | `Guru Nanak Hospital` | |
 | `HOSPITAL_PHONE` | — | "call us on …" in the message |
 
-## Open questions
+## Live test (2026-11-29)
 
-- **SMS to Kenya.** Pingram's docs say its SMS is for the US and Canada, and they don't mention +254. Confirm with Pingram that Kenyan numbers can receive messages, with a sender ID or number, before relying on SMS. Until then, a rejected SMS shows as `failed` while the email still goes out.
-- **Auth header.** The agent sends `Authorization: Bearer pingram_sk_…`, as Pingram's samples do. Verify this with the first real key.
+- **Email: works.** It was sent and Pingram returned a tracking id. The `Authorization: Bearer pingram_sk_…` header is correct.
+- **SMS to Kenya: not supported by Pingram.** A send to `+2547…` returns `400` `"SMS to this country is not supported."` (code `21612`). The agent reports it as `channels.sms.status: "failed"` while the email still goes out, so the request returns 201.
+
+## Open question
+
+**A Kenyan SMS provider.** Options: Pingram adding Kenya, or a Kenyan gateway such as Africa's Talking for the SMS part. Until then, SMS follow-ups will fail for Kenyan numbers. Email is the working channel.
